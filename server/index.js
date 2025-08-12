@@ -1,7 +1,13 @@
-//modified by prasanna-17/07/25
 import express from 'express';
 import cors from 'cors';
 import { MongoClient, ObjectId } from 'mongodb';
+import { authenticate } from './authMiddleware.js';
+import { verifyToken } from './jwtUtils.js';
+import dotenv from 'dotenv';
+dotenv.config();
+import fetch from 'node-fetch';
+
+
 
 const app = express();
 const PORT = 5000;
@@ -28,11 +34,25 @@ async function connectToMongoDB() {
     process.exit(1);
   }
 }
-
 // Middleware
 app.use(cors());
+app.use(express.json({ limit: '10mb' }));
+app.use(express.urlencoded({ limit: '10mb', extended: true }));
 app.use(express.json());
+app.use((req, res, next) => {
+  // Don't protect health check or public endpoints
+  if (
+    req.path === '/api/health' ||
+    req.path.startsWith('/api/reports/status') ||
+    req.path.startsWith('/api/debug') ||
+    req.method === 'OPTIONS'
+  ) {
+    return next();
+  }
 
+  // For all other APIs, require RS-256 JWT
+  return authenticate(req, res, next);
+});
 // Root API route
 app.get('/api', (req, res) => {
   res.json({
@@ -46,6 +66,7 @@ app.get('/api', (req, res) => {
       employees: '/api/employees',
       accounts: '/api/accounts',
       transactions: '/api/transactions',
+      loans: '/api/loans',
       reports: '/api/reports',
       health: '/api/health',
       check:'/check',
@@ -53,194 +74,6 @@ app.get('/api', (req, res) => {
       settle:'/settle',
       refund:'/refund'
     }
-  });
-});
-//check
-app.post('/check', async (req, res) => {
-  try {
-    const { accountNumber } = req.body;
-
-    if (!accountNumber) {
-      return res.status(400).json({ valid: false, error: 'Account number is required.' });
-    }
-
-    // Step 1: Find the account
-    const account = await db.collection('accounts').findOne({ accountNumber });
-
-    if (!account) {
-      return res.status(404).json({ valid: false, error: 'Bank account not found.' });
-    }
-
-    // Step 2: Find the bank details using bankId
-    const bank = await db.collection('banks').findOne({ _id: new ObjectId(account.bankId) });
-  //   const bank = await db.collection('banks').findOne({
-  // _id: ObjectId.isValid(account.bankId) ? new ObjectId(account.bankId) : account.bankId
-  // });
-
-
-    if (!bank) {
-      return res.status(404).json({ valid: false, error: 'Bank information not found.' });
-    }
-
-    // Step 3: Send response with both account and bank info
-    res.json({
-      valid: true,
-      account: {
-        accountNumber: account.accountNumber,
-        accountHolderName: account.accountHolderName,
-        balance: account.balance,
-      }// },
-      // bank: {
-      //   name: bank.name,
-      //   code: bank.code,
-      //   address: bank.address,
-      //   phone: bank.phone,
-      //   email: bank.email
-      // }
-    });
-
-  } catch (err) {
-    console.error('❌ Bank check error:', err);
-    res.status(500).json({ valid: false, error: 'Internal error checking account' });
-  }
-});
-
-//transfer
-app.post('/transfer', async (req, res) => {
-  try {
-    const { fromAccountNumber, toAccountNumber, amount } = req.body;
-
-    if (!fromAccountNumber || !toAccountNumber || !amount) {
-      return res.status(400).json({ status: 'failed', message: 'Missing required fields.' });
-    }
-
-    const fromAccount = await db.collection('accounts').findOne({ accountNumber: fromAccountNumber });
-    const toAccount = await db.collection('accounts').findOne({ accountNumber: toAccountNumber });
-
-    if (!fromAccount || !toAccount) {
-      return res.status(404).json({ status: 'failed', message: 'Invalid account(s).' });
-    }
-
-    if (fromAccount.balance < amount) {
-      return res.status(400).json({ status: 'failed', message: 'Insufficient balance.' });
-    }
-
-    // Remove session and transactions for now
-    await db.collection('accounts').updateOne(
-      { accountNumber: fromAccountNumber },
-      { $inc: { balance: -amount } }
-    );
-
-    await db.collection('accounts').updateOne(
-      { accountNumber: toAccountNumber },
-      { $inc: { balance: amount } }
-    );
-
-    res.json({
-      status: 'success',
-      message: 'Funds transferred successfully.',
-      transactionId: `BANKTXN-${Date.now()}`
-    });
-
-  } catch (err) {
-    console.error('❌ Transfer error:', err);
-    res.status(500).json({ status: 'failed', message: 'Internal server error' });
-  }
-});
-
-//settle to merchant
-app.post('/settle', async (req, res) => {
-  try {
-    const { fromAccountNumber, toAccountNumber, amount } = req.body;
-
-    if (!fromAccountNumber || !toAccountNumber || !amount) {
-      return res.status(400).json({ status: 'failed', message: 'Missing required fields.' });
-    }
-
-    const fromAccount = await db.collection('accounts').findOne({ accountNumber: fromAccountNumber });
-    const toAccount = await db.collection('accounts').findOne({ accountNumber: toAccountNumber });
-
-    if (!fromAccount || !toAccount) {
-      return res.status(404).json({ status: 'failed', message: 'Invalid account(s).' });
-    }
-
-    if (fromAccount.balance < amount) {
-      return res.status(400).json({ status: 'failed', message: 'Insufficient balance.' });
-    }
-
-    // No session — simple balance update
-    await db.collection('accounts').updateOne(
-      { accountNumber: fromAccountNumber },
-      { $inc: { balance: -amount } }
-    );
-
-    await db.collection('accounts').updateOne(
-      { accountNumber: toAccountNumber },
-      { $inc: { balance: amount } }
-    );
-
-    res.json({
-      status: 'success',
-      message: '✅ Amount settled to merchant successfully.',
-      transactionId: `BANKTXN-${Date.now()}`
-    });
-
-  } catch (err) {
-    console.error('❌ Settle error:', err);
-    res.status(500).json({ status: 'failed', message: 'Internal server error during settle' });
-  }
-});
-
-//refund
-app.post('/refund', async (req, res) => {
-  try {
-    const { fromAccountNumber, toAccountNumber, amount } = req.body;
-
-    if (!fromAccountNumber || !toAccountNumber || !amount) {
-      return res.status(400).json({ status: 'failed', message: 'Missing required fields.' });
-    }
-
-    const admin = await db.collection('accounts').findOne({ accountNumber: fromAccountNumber });
-    const payer = await db.collection('accounts').findOne({ accountNumber: toAccountNumber });
-
-    if (!admin || !payer) {
-      return res.status(404).json({ status: 'failed', message: 'Admin or Payer account not found.' });
-    }
-
-    if (admin.balance < amount) {
-      return res.status(400).json({ status: 'failed', message: 'Admin has insufficient balance for refund.' });
-    }
-
-    await db.collection('accounts').updateOne(
-      { accountNumber: fromAccountNumber },
-      { $inc: { balance: -amount } }
-    );
-
-    await db.collection('accounts').updateOne(
-      { accountNumber: toAccountNumber },
-      { $inc: { balance: amount } }
-    );
-
-    res.json({
-      status: 'success',
-      message: '❌ Amount refunded to payer successfully.',
-      transactionId: `BANKTXN-${Date.now()}`
-    });
-
-  } catch (err) {
-    console.error('❌ Refund error:', err);
-    res.status(500).json({ status: 'failed', message: 'Internal server error during refund' });
-  }
-});
-
-
-// Health check endpoint
-app.get('/api/health', (req, res) => {
-  res.json({
-    status: 'healthy',
-    database: db ? 'connected' : 'disconnected',
-    timestamp: new Date().toISOString(),
-    version: '1.0.0'
   });
 });
 
@@ -436,10 +269,19 @@ app.get('/api/kyc', async (req, res) => {
 
 app.post('/api/kyc', async (req, res) => {
   try {
+    const { customerId, panNumber, linkedBanks, documentType, documentNumber, verificationStatus, documentProof } = req.body;
+
     const kycData = {
-      ...req.body,
+      customerId,
+      panNumber,
+      linkedBanks,
+      documentType,
+      documentNumber,
+      verificationStatus,
+      documentProof,
       createdAt: new Date().toISOString()
     };
+
     const result = await db.collection('kyc').insertOne(kycData);
     const newKYC = await db.collection('kyc').findOne({ _id: result.insertedId });
     res.status(201).json(transformDocument(newKYC));
@@ -448,24 +290,26 @@ app.post('/api/kyc', async (req, res) => {
   }
 });
 
+
 app.put('/api/kyc/:id', async (req, res) => {
   try {
     const { id } = req.params;
     const updateData = { ...req.body };
     delete updateData.id;
     delete updateData.createdAt;
-    
+
     await db.collection('kyc').updateOne(
       { _id: new ObjectId(id) },
       { $set: updateData }
     );
-    
+
     const updatedKYC = await db.collection('kyc').findOne({ _id: new ObjectId(id) });
     res.json(transformDocument(updatedKYC));
   } catch (error) {
     res.status(500).json({ error: error.message });
   }
 });
+
 
 app.delete('/api/kyc/:id', async (req, res) => {
   try {
@@ -674,6 +518,58 @@ app.post('/api/check-withdraw-eligibility', async (req, res) => {
       eligible: false,
       message: 'Error checking withdrawal eligibility'
     });
+  }
+});
+app.post('/api/verify-account', async (req, res) => {
+  try {
+    const { accountNumber } = req.body;
+
+    const account = await db.collection('accounts').findOne({ accountNumber });
+
+    if (!account) {
+      return res.status(404).json({ verified: false, message: 'Account not found' });
+    }
+
+    const customer = await db.collection('customers').findOne({ _id: new ObjectId(account.customerId) });
+
+    if (!customer) {
+      return res.status(404).json({ verified: false, message: 'Customer linked to account not found' });
+    }
+
+    return res.json({
+      verified: true,
+      accountHolderName: `${customer.firstName} ${customer.lastName}`
+    });
+  } catch (error) {
+    console.error('Error verifying account:', error);
+    res.status(500).json({ verified: false, error: error.message });
+  }
+});
+app.post('/api/verify-phone-linked', async (req, res) => {
+  try {
+    const { accountNumber, phoneNumber } = req.body;
+
+    const account = await db.collection('accounts').findOne({ accountNumber });
+
+    if (!account) {
+      return res.status(404).json({ verified: false, message: 'Account not found' });
+    }
+
+    const customer = await db.collection('customers').findOne({ _id: new ObjectId(account.customerId) });
+
+    if (!customer) {
+      return res.status(404).json({ verified: false, message: 'Customer not found' });
+    }
+
+    const isMatch = customer.phone === phoneNumber;
+
+    return res.json({
+      verified: isMatch,
+      message: isMatch ? 'Phone number is linked to account' : 'Phone number does not match'
+    });
+  } catch (error) {
+    console.error('Error verifying phone link:', error);
+    res.status(500).json({ verified: false, error: error.message });
   }
 });
 
@@ -1017,6 +913,33 @@ function getPriority(period) {
   };
   return priorityMap[period] || 'medium';
 }
+
+app.post('/api/fetch-cibil-score', async (req, res) => {
+  try {
+    const { panNumber } = req.body;
+
+    console.log("🔑 Using SECRET_API_KEY from env:", process.env.SECRET_API_KEY ? "Loaded" : "Missing");
+
+    const response = await fetch('http://10.87.133.21:8005/calculate-cibil-score/', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': req.headers.authorization, // forward Bearer from client
+        'x-api-key': process.env.SECRET_API_KEY // <-- inject secret key from .env
+      },
+      body: JSON.stringify({ pan_card_number: panNumber })
+    });
+
+    const data = await response.json();
+    res.json(data);
+
+  } catch (error) {
+    console.error('Error calling CIBIL API:', error);
+    res.status(500).json({ error: 'Error fetching CIBIL score', details: error.message });
+  }
+});
+
+
 // Create loan application
 app.post('/api/loans', async (req, res) => {
   try {
@@ -1038,7 +961,7 @@ app.get('/api/loans', async (req, res) => {
 
   try {
     const query = customerId ? { customerId } : {}; // filter if customerId provided
-    const loans = await db.collection('loan_applications').find(query).toArray();
+    const loans = await db.collection('loans').find(query).toArray();
     res.status(200).json(loans);
   } catch (error) {
     console.error("Error fetching loan applications:", error);
@@ -1057,6 +980,16 @@ app.put('/api/loans/:id', async (req, res) => {
   } catch (error) {
     res.status(500).json({ error: error.message });
   }
+});
+app.get('/test-token', (req, res) => {
+  const authHeader = req.headers.authorization;
+  if (!authHeader) return res.sendStatus(401);
+
+  const token = authHeader.split(' ')[1];
+  const payload = verifyToken(token);
+  if (!payload) return res.sendStatus(403);
+
+  res.json({ message: 'Token is valid ✅', payload });
 });
 
 // Report status endpoint
@@ -1198,6 +1131,7 @@ app.use('/api/*', (req, res) => {
       'GET,POST,PUT,DELETE /api/employees',
       'GET,POST,PUT,DELETE /api/accounts',
       'GET,POST,PUT,DELETE /api/transactions',
+      'GET,POST,PUT,DELETE /api/loans',
       'POST /api/reports/request',
       'GET /api/reports/status/:requestId'
     ]
@@ -1214,10 +1148,11 @@ app.use((error, req, res, next) => {
   });
 });
 
+
 // Start server
 connectToMongoDB().then(() => {
- app.listen(PORT, '0.0.0.0', () => {
-  console.log(`Server running on http://0.0.0.0:${PORT}`);
+app.listen(5000, '0.0.0.0', () => {
+  console.log('🌐 Server running on http://0.0.0.0:5000');
 });
 
 });

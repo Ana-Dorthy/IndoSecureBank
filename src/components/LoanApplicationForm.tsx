@@ -19,43 +19,99 @@ const LoanApplicationForm: React.FC<LoanApplicationFormProps> = ({ customer }) =
     employmentType: customer?.occupation || 'salaried'
   });
   const [submitted, setSubmitted] = useState(false);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [error, setError] = useState('');
 
   const selectedProduct = loanProducts.find(p => p.id === selectedProductId);
   const emi = selectedProduct && formData.requestedAmount && formData.tenure 
     ? calculateEMI(Number(formData.requestedAmount), selectedProduct.interestRate, Number(formData.tenure))
     : 0;
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    
-    // Create loan application
+    setIsSubmitting(true);
+    setError('');
+
+    if (!selectedProduct) {
+      setError('Please select a loan product');
+      setIsSubmitting(false);
+      return;
+    }
+
+    // Get token the same way as LoanManagement.tsx
+    const token = 'eyJhbGciOiJSUzI1NiIsInR5cCI6IkpXVCJ9.eyJyb2xlIjoiYWRtaW4iLCJpYXQiOjE3NTQ5OTM2MDksImV4cCI6MTc1NDk5NzIwOX0.YoqvMikuYOms7Rn91B3P3pvz9dHs1Tr11RuvJpgb2nw-axVBlKX9DLDcaxqDKjO6scKs5Gs8XjAYwvIOJA-gvNc_iIdzE6d-8HZwlbNNFfTWbebsZRCGuIt-8hKQLgeg7Tf0hRYmbtXc3ZNQpMVb_W7_QyF6pRxk2_m0MU-PGHEZxeHAOeoCouQISSybjBYZDqhSyS_GO9jzrhYmGtB3jqacFUIqUvAKSZlTw4wfcTLc9VTikIHSbdIWz_8hooB1XJfk8k5e1uUMIp69_fLFskXq_RC-nnA6pgm9cwZXQ4YsRzEouf5VljGuaOf1C7JKPo1rwGCNZBxDU8KeWlA6uw';
+
+    if (!token) {
+      setError('Authentication token missing. Please log in again.');
+      setIsSubmitting(false);
+      return;
+    }
+
+    const loanType = selectedProductId.toLowerCase(); 
+
     const application = {
-      id: uuidv4(),
+      id: Date.now().toString(), // Add this for consistency
       customerId: customer?.id || '',
-      customerName: customer ? `${customer.firstName} ${customer.lastName}` : '',
+      customerName: `${customer?.firstName} ${customer?.lastName}`,
       customerEmail: customer?.email || '',
       customerPhone: customer?.phone || '',
       loanProductId: selectedProductId,
-      loanProductName: selectedProduct?.name || '',
+      loanProductName: selectedProduct.name,
+      loanType,
+      amount: Number(formData.requestedAmount), // Match LoanManagement field names
       requestedAmount: Number(formData.requestedAmount),
       tenure: Number(formData.tenure),
+      interestRate: selectedProduct.interestRate, // Add this field
       monthlyIncome: Number(formData.monthlyIncome),
       employmentType: formData.employmentType,
       purpose: formData.purpose,
-      status: 'pending' as const,
+      status: 'pending',
+      applicationDate: new Date().toISOString(), // Match LoanManagement field names
       appliedDate: new Date().toISOString(),
-      documents: selectedProduct?.documents.map(doc => ({
-        name: doc,
-        uploaded: false
-      })) || []
+      details: {}, // Add empty details object for consistency
+      documents: selectedProduct.documents.map(doc => ({ name: doc, uploaded: false }))
     };
 
-    // Save to localStorage (in real app, this would be sent to backend)
-    const existingApplications = JSON.parse(localStorage.getItem('loan_applications') || '[]');
-    existingApplications.push(application);
-    localStorage.setItem('loan_applications', JSON.stringify(existingApplications));
+    console.log('Submitting loan application:', application);
+    console.log('Using token:', token);
 
-    setSubmitted(true);
+    try {
+      const res = await fetch('http://localhost:5000/api/loans', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${token}`
+        },
+        body: JSON.stringify(application)
+      });
+
+      console.log('Response status:', res.status);
+      console.log('Response headers:', res.headers);
+
+      if (!res.ok) {
+        const errorData = await res.json();
+        console.error('Error response:', errorData);
+        
+        if (res.status === 401) {
+          setError('Authentication failed. Please log in again.');
+          // Optionally redirect to login or clear token
+          localStorage.removeItem('token');
+        } else {
+          setError('Loan application failed: ' + (errorData.message || errorData.error || 'Unknown error'));
+        }
+        setIsSubmitting(false);
+        return;
+      }
+
+      const result = await res.json();
+      console.log('Loan application successful:', result);
+      setSubmitted(true);
+
+    } catch (error) {
+      console.error('Loan submission error:', error);
+      setError('Network error. Please check your connection and try again.');
+      setIsSubmitting(false);
+    }
   };
 
   if (submitted) {
@@ -79,7 +135,19 @@ const LoanApplicationForm: React.FC<LoanApplicationFormProps> = ({ customer }) =
             </ul>
           </div>
           <button
-            onClick={() => setSubmitted(false)}
+            onClick={() => {
+              setSubmitted(false);
+              setError('');
+              // Reset form
+              setFormData({
+                requestedAmount: '',
+                tenure: '',
+                purpose: '',
+                monthlyIncome: customer?.annualIncome ? (parseInt(customer.annualIncome) / 12).toString() : '',
+                employmentType: customer?.occupation || 'salaried'
+              });
+              setSelectedProductId('');
+            }}
             className="bg-blue-600 text-white py-2 px-6 rounded-lg font-medium hover:bg-blue-700 transition-colors duration-200"
           >
             Apply for Another Loan
@@ -96,6 +164,23 @@ const LoanApplicationForm: React.FC<LoanApplicationFormProps> = ({ customer }) =
         <p className="text-blue-100">Fill out the application form to get started with your loan</p>
       </div>
 
+      {/* Error Display */}
+      {error && (
+        <div className="bg-red-50 border border-red-200 rounded-lg p-4">
+          <div className="flex items-center">
+            <div className="flex-shrink-0">
+              <svg className="h-5 w-5 text-red-400" viewBox="0 0 20 20" fill="currentColor">
+                <path fillRule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zM8.707 7.293a1 1 0 00-1.414 1.414L8.586 10l-1.293 1.293a1 1 0 101.414 1.414L10 11.414l1.293 1.293a1 1 0 001.414-1.414L11.414 10l1.293-1.293a1 1 0 00-1.414-1.414L10 8.586 8.707 7.293z" clipRule="evenodd" />
+              </svg>
+            </div>
+            <div className="ml-3">
+              <h3 className="text-sm font-medium text-red-800">Application Error</h3>
+              <p className="text-sm text-red-700 mt-1">{error}</p>
+            </div>
+          </div>
+        </div>
+      )}
+
       <form onSubmit={handleSubmit} className="bg-white rounded-lg shadow-sm p-6 space-y-6">
         {/* Loan Product Selection */}
         <div>
@@ -107,6 +192,7 @@ const LoanApplicationForm: React.FC<LoanApplicationFormProps> = ({ customer }) =
             onChange={(e) => setSelectedProductId(e.target.value)}
             className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
             required
+            disabled={isSubmitting}
           >
             <option value="">Choose a loan product...</option>
             {loanProducts.map(product => (
@@ -134,6 +220,7 @@ const LoanApplicationForm: React.FC<LoanApplicationFormProps> = ({ customer }) =
                   className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
                   placeholder={`₹${selectedProduct.minAmount.toLocaleString()} - ₹${selectedProduct.maxAmount.toLocaleString()}`}
                   required
+                  disabled={isSubmitting}
                 />
                 <p className="text-xs text-gray-500 mt-1">
                   Range: {formatCurrency(selectedProduct.minAmount)} - {formatCurrency(selectedProduct.maxAmount)}
@@ -153,6 +240,7 @@ const LoanApplicationForm: React.FC<LoanApplicationFormProps> = ({ customer }) =
                   className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
                   placeholder={`6 - ${selectedProduct.tenure} months`}
                   required
+                  disabled={isSubmitting}
                 />
                 <p className="text-xs text-gray-500 mt-1">
                   Maximum: {selectedProduct.tenure} months
@@ -201,6 +289,7 @@ const LoanApplicationForm: React.FC<LoanApplicationFormProps> = ({ customer }) =
                   className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
                   placeholder="Enter your monthly income"
                   required
+                  disabled={isSubmitting}
                 />
               </div>
 
@@ -213,6 +302,7 @@ const LoanApplicationForm: React.FC<LoanApplicationFormProps> = ({ customer }) =
                   onChange={(e) => setFormData({...formData, employmentType: e.target.value})}
                   className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
                   required
+                  disabled={isSubmitting}
                 >
                   <option value="salaried">Salaried</option>
                   <option value="self_employed">Self Employed</option>
@@ -233,6 +323,7 @@ const LoanApplicationForm: React.FC<LoanApplicationFormProps> = ({ customer }) =
                 className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
                 placeholder="Please describe the purpose of this loan..."
                 required
+                disabled={isSubmitting}
               />
             </div>
 
@@ -259,9 +350,21 @@ const LoanApplicationForm: React.FC<LoanApplicationFormProps> = ({ customer }) =
             <div className="flex justify-end">
               <button
                 type="submit"
-                className="bg-blue-600 text-white py-3 px-8 rounded-lg font-medium hover:bg-blue-700 focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 transition-all duration-200"
+                disabled={isSubmitting}
+                className={`py-3 px-8 rounded-lg font-medium focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 transition-all duration-200 ${
+                  isSubmitting 
+                    ? 'bg-gray-400 text-gray-700 cursor-not-allowed' 
+                    : 'bg-blue-600 text-white hover:bg-blue-700'
+                }`}
               >
-                Submit Application
+                {isSubmitting ? (
+                  <div className="flex items-center gap-2">
+                    <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-white"></div>
+                    Submitting...
+                  </div>
+                ) : (
+                  'Submit Application'
+                )}
               </button>
             </div>
           </>

@@ -55,7 +55,13 @@ interface LoanType {
   tenure: string;
   features: string[];
 }
-
+interface CibilScoreResponse {
+  success: boolean;
+  pan_card_number: string;
+  customer_name: string;
+  cibil_score: number;
+  calculated_at: string;
+}
 export default function CustomerPortal({ 
   customer, 
   accounts, 
@@ -69,7 +75,7 @@ export default function CustomerPortal({
   onTransfer,
   onCheckWithdrawEligibility
 }: CustomerPortalProps) {
-  const [activeTab, setActiveTab] = useState<'overview' | 'credit-debit' | 'transfer' | 'statement' | 'loans'>('overview');
+  const [activeTab, setActiveTab] = useState<'overview' | 'credit-debit' | 'transfer' | 'statement' | 'loans' | 'accountStatement'>('overview');
   const [selectedAccount, setSelectedAccount] = useState<string>('');
   const [amount, setAmount] = useState<string>('');
   const [description, setDescription] = useState<string>('');
@@ -79,26 +85,20 @@ export default function CustomerPortal({
   const [activesTab, setActivesTab] = useState<'eligibility' | 'apply' | 'status'>('eligibility');
   const [applications, setApplications] = useState<any[]>([]);
 const [loadingApplications, setLoadingApplications] = useState(true);
-  // Get applications using customer.id instead of user?.id
-  // const applications = JSON.parse(localStorage.getItem('loan_applications') || '[]')
-  //   .filter((app: any) => app.customerId === customer.id);
 
-  // Mock customer credit profile - in real app this would come from credit bureau
-  const customerCreditProfile = {
-    cibilScore: 750, // Mock CIBIL score
-    annualIncome: 600000, // Mock annual income (6 lakhs)
-    hasExistingLoans: false,
-    creditHistory: 'good'
-  };
- 
-  const getStatusColor = (status: string) => {
-    switch (status) {
-      case 'approved': return 'text-green-600 bg-green-100';
-      case 'rejected': return 'text-red-600 bg-red-100';
-      case 'under_review': return 'text-yellow-600 bg-yellow-100';
-      default: return 'text-blue-600 bg-blue-100';
-    }
-  };
+const [bank, setBank] = useState('');
+const [accountNumber, setAccountNumber] = useState('');
+const [fromDate, setFromDate] = useState('');
+const [toDate, setToDate] = useState('');
+const [pdfBase64, setPdfBase64] = useState<string | null>(null);
+const [loading, setLoading] = useState(false);
+const [error, setError] = useState('');
+
+  const [cibilScore, setCibilScore] = useState<number | null>(null);
+  const [cibilLoading, setCibilLoading] = useState(false);
+  const [cibilError, setCibilError] = useState<string | null>(null);
+  const [cibilLastUpdated, setCibilLastUpdated] = useState<string | null>(null);
+  const [cibilCustomerName, setCibilCustomerName] = useState<string | null>(null);
 
   const customerAccounts = accounts.filter(acc => acc.customerId === customer.id);
   const customerTransactions = transactions.filter(t => 
@@ -128,7 +128,123 @@ const [loadingApplications, setLoadingApplications] = useState(true);
   // Check if customer has business accounts (current accounts are typically business)
   const hasBusinessAccount = validCustomerAccounts.some(acc => acc.accountType === 'current');
   const accountTypes = [...new Set(validCustomerAccounts.map(acc => acc.accountType))];
-  
+ 
+const fetchCibilScore = async () => {
+  setCibilLoading(true);
+  setCibilError(null);
+
+  try {
+    console.log("Fetching CIBIL score...");
+    console.log("PAN being sent:", customer.panNumber);
+
+    const token = 'eyJhbGciOiJSUzI1NiIsInR5cCI6IkpXVCJ9.eyJyb2xlIjoiYWRtaW4iLCJpYXQiOjE3NTQ5OTM2MDksImV4cCI6MTc1NDk5NzIwOX0.YoqvMikuYOms7Rn91B3P3pvz9dHs1Tr11RuvJpgb2nw-axVBlKX9DLDcaxqDKjO6scKs5Gs8XjAYwvIOJA-gvNc_iIdzE6d-8HZwlbNNFfTWbebsZRCGuIt-8hKQLgeg7Tf0hRYmbtXc3ZNQpMVb_W7_QyF6pRxk2_m0MU-PGHEZxeHAOeoCouQISSybjBYZDqhSyS_GO9jzrhYmGtB3jqacFUIqUvAKSZlTw4wfcTLc9VTikIHSbdIWz_8hooB1XJfk8k5e1uUMIp69_fLFskXq_RC-nnA6pgm9cwZXQ4YsRzEouf5VljGuaOf1C7JKPo1rwGCNZBxDU8KeWlA6uw';
+    console.log("Using Bearer token (truncated):", token.substring(0, 20) + "...");
+
+    const response = await fetch('/api/fetch-cibil-score', { // use backend route
+      method: 'POST',
+      headers: { 
+        'Content-Type': 'application/json',
+        'Authorization': `Bearer ${token}`
+      },
+      body: JSON.stringify({ panNumber: customer.panNumber })
+    });
+
+    console.log("Backend API status:", response.status);
+
+    const data: CibilScoreResponse = await response.json();
+    console.log("Backend API response:", data);
+
+    if (data.success) {
+      setCibilScore(data.cibil_score);
+      setCibilCustomerName(data.customer_name);
+      setCibilLastUpdated(new Date(data.calculated_at).toLocaleString());
+    } else {
+      setCibilError('Failed to fetch CIBIL score');
+    }
+  } catch (err) {
+    console.error('Error fetching CIBIL score:', err);
+    setCibilError('Unable to connect to CIBIL service');
+  } finally {
+    setCibilLoading(false);
+  }
+};
+
+
+
+  // Fetch CIBIL score on component mount
+  useEffect(() => {
+    fetchCibilScore();
+  }, [customer.panNumber]);
+
+  const customerCreditProfile = {
+    cibilScore: cibilScore || 0,  // Mock CIBIL score
+    annualIncome: 600000, // Mock annual income (6 lakhs)
+    hasExistingLoans: false,
+    creditHistory: 'good'
+  };
+ 
+ const getCibilScoreColor = (score: number | null) => {
+    if (!score) return 'text-gray-500';
+    if (score >= 750) return 'text-green-600';
+    if (score >= 650) return 'text-yellow-600';
+    return 'text-red-600';
+  };
+
+  const getCibilScoreStatus = (score: number | null) => {
+    if (!score) return 'Unknown';
+    if (score >= 750) return 'Excellent';
+    if (score >= 650) return 'Good';
+    if (score >= 550) return 'Fair';
+    return 'Poor';
+  };
+
+  const getStatusColor = (status: string) => {
+    switch (status) {
+      case 'approved': return 'text-green-600 bg-green-100';
+      case 'rejected': return 'text-red-600 bg-red-100';
+      case 'under_review': return 'text-yellow-600 bg-yellow-100';
+      default: return 'text-blue-600 bg-blue-100';
+    }
+  };
+
+  // Get applications using customer.id instead of user?.id
+  // const applications = JSON.parse(localStorage.getItem('loan_applications') || '[]')
+  //   .filter((app: any) => app.customerId === customer.id);
+
+  // Mock customer credit profile - in real app this would come from credit bureau
+
+const generateStatement = async () => {
+  setLoading(true);
+  setError('');
+  setPdfBase64(null);
+
+  try {
+    const response = await fetch('http://10.35.235.39:5000/api/bank-statement/pdf', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify({
+        customer_id:  customer.id,   // Replace with your actual customer ID variable
+        from_date: fromDate,
+        to_date: toDate
+      })
+    });
+
+    const data = await response.json();
+
+    if (data.success && data.pdf_base64) {
+      setPdfBase64(data.pdf_base64);
+    } else {
+      setError('No PDF returned from API');
+    }
+  } catch (err) {
+    setError('Failed to fetch statement. Please try again.');
+    console.error(err);
+  } finally {
+    setLoading(false);
+  }
+}; 
   // Define loan types based on account type and eligibility
   const loanTypes: LoanType[] = [
     {
@@ -137,7 +253,7 @@ const [loadingApplications, setLoadingApplications] = useState(true);
       description: 'Quick personal loans for immediate needs',
       icon: User,
       minIncome: 300000, // 3 lakhs
-      minCibilScore: 650,
+      minCibilScore: 500,
       accountTypes: ['savings', 'salary'],
       interestRate: '10.5% - 18%',
       maxAmount: '₹10,00,000',
@@ -150,7 +266,7 @@ const [loadingApplications, setLoadingApplications] = useState(true);
       description: 'Finance your dream home with competitive rates',
       icon: Home,
       minIncome: 400000, // 4 lakhs
-      minCibilScore: 700,
+      minCibilScore: 400,
       accountTypes: ['savings', 'salary', 'current'],
       interestRate: '8.5% - 11%',
       maxAmount: '₹5,00,00,000',
@@ -163,7 +279,7 @@ const [loadingApplications, setLoadingApplications] = useState(true);
       description: 'Grow your business with working capital',
       icon: Briefcase,
       minIncome: 500000, // 5 lakhs
-      minCibilScore: 680,
+      minCibilScore: 300,
       accountTypes: ['current'],
       interestRate: '11% - 16%',
       maxAmount: '₹50,00,000',
@@ -176,7 +292,7 @@ const [loadingApplications, setLoadingApplications] = useState(true);
       description: 'Drive your dream car today',
       icon: Car,
       minIncome: 250000, // 2.5 lakhs
-      minCibilScore: 650,
+      minCibilScore: 450,
       accountTypes: ['savings', 'salary', 'current'],
       interestRate: '7.5% - 12%',
       maxAmount: '₹1,00,00,000',
@@ -189,7 +305,7 @@ const [loadingApplications, setLoadingApplications] = useState(true);
       description: 'Invest in your future with education financing',
       icon: GraduationCap,
       minIncome: 200000, // 2 lakhs (for co-applicant)
-      minCibilScore: 600,
+      minCibilScore: 350,
       accountTypes: ['savings', 'salary'],
       interestRate: '9% - 13%',
       maxAmount: '₹1,50,00,000',
@@ -210,8 +326,10 @@ const [loadingApplications, setLoadingApplications] = useState(true);
       issues.push(`Minimum annual income required: ₹${(loanType.minIncome / 100000).toFixed(1)} lakhs`);
     }
     
-    if (customerCreditProfile.cibilScore < loanType.minCibilScore) {
-      issues.push(`Minimum CIBIL score required: ${loanType.minCibilScore}`);
+     if (!cibilScore) {
+      issues.push('CIBIL score not available');
+    } else if (customerCreditProfile.cibilScore < loanType.minCibilScore) {
+      issues.push(`Minimum CIBIL score required: ${loanType.minCibilScore} (Your score: ${customerCreditProfile.cibilScore})`);
     }
     
     if (!loanType.accountTypes.some(type => accountTypes.includes(type))) {
@@ -335,6 +453,7 @@ const [loadingApplications, setLoadingApplications] = useState(true);
     { id: 'transfer' as const, label: 'Transfer', icon: ArrowUpDown },
     { id: 'loans' as const, label: 'Loans', icon: PiggyBank },
     { id: 'statement' as const, label: 'Statement', icon: Receipt },
+    { id: 'accountStatement' as const, label: 'Account Statement', icon: Receipt },
   ];
 
   const loanTabs = [
@@ -345,11 +464,24 @@ const [loadingApplications, setLoadingApplications] = useState(true);
 useEffect(() => {
   const fetchApplications = async () => {
     try {
-      const res = await fetch(`http://localhost:5000/api/loans?customerId=${customer.id}`);
-      const data = await res.json();
-      setApplications(data);
+      const res = await fetch(`http://localhost:5000/api/loans?customerId=${customer.id}`, {
+        method: 'GET',
+        headers: {
+          'Content-Type': 'application/json',
+           'Authorization': `Bearer ${'eyJhbGciOiJSUzI1NiIsInR5cCI6IkpXVCJ9.eyJyb2xlIjoiYWRtaW4iLCJpYXQiOjE3NTQ5OTM2MDksImV4cCI6MTc1NDk5NzIwOX0.YoqvMikuYOms7Rn91B3P3pvz9dHs1Tr11RuvJpgb2nw-axVBlKX9DLDcaxqDKjO6scKs5Gs8XjAYwvIOJA-gvNc_iIdzE6d-8HZwlbNNFfTWbebsZRCGuIt-8hKQLgeg7Tf0hRYmbtXc3ZNQpMVb_W7_QyF6pRxk2_m0MU-PGHEZxeHAOeoCouQISSybjBYZDqhSyS_GO9jzrhYmGtB3jqacFUIqUvAKSZlTw4wfcTLc9VTikIHSbdIWz_8hooB1XJfk8k5e1uUMIp69_fLFskXq_RC-nnA6pgm9cwZXQ4YsRzEouf5VljGuaOf1C7JKPo1rwGCNZBxDU8KeWlA6uw'}`,
+        },
+      });
+
+      if (res.ok) {
+        const data = await res.json();
+        setApplications(Array.isArray(data) ? data : []);
+      } else {
+        console.error('Failed to fetch applications:', res.status, res.statusText);
+        setApplications([]);
+      }
     } catch (error) {
       console.error("Failed to fetch loan applications:", error);
+      setApplications([]);
     } finally {
       setLoadingApplications(false);
     }
@@ -357,6 +489,7 @@ useEffect(() => {
 
   fetchApplications();
 }, [customer.id]);
+
 
   return (
     <div className="min-h-screen bg-gradient-to-br from-gray-50 to-gray-100">
@@ -393,7 +526,7 @@ useEffect(() => {
         </div>
       </div>
 
-      <div className="container mx-auto px-4 py-8">
+    <div className="container mx-auto px-4 py-8">
         {/* Debug Information */}
         {showDebugInfo && (
           <div className="bg-gray-900 text-green-400 rounded-lg p-6 mb-8 font-mono text-sm">
@@ -408,10 +541,12 @@ useEffect(() => {
               </div>
               <div>
                 <h4 className="text-yellow-400 font-semibold mb-2">Credit Profile:</h4>
-                <p>CIBIL Score: {customerCreditProfile.cibilScore}</p>
+                <p>CIBIL Score: {cibilLoading ? '⏳ Loading...' : cibilError ? '❌ Error' : cibilScore ? `✅ ${cibilScore}` : '❓ Unknown'}</p>
                 <p>Annual Income: ₹{customerCreditProfile.annualIncome.toLocaleString()}</p>
                 <p>Credit History: {customerCreditProfile.creditHistory}</p>
                 <p>Has Business A/c: {hasBusinessAccount ? '✅ Yes' : '❌ No'}</p>
+                {cibilLastUpdated && <p>CIBIL Updated: {cibilLastUpdated}</p>}
+                {cibilCustomerName && <p>CIBIL Name: {cibilCustomerName}</p>}
               </div>
               <div>
                 <h4 className="text-yellow-400 font-semibold mb-2">Bank Association:</h4>
@@ -434,9 +569,11 @@ useEffect(() => {
               <p>Eligible Loans: {eligibleLoans.length} out of {loanTypes.length}</p>
               <p>Income Requirement Met: {customerCreditProfile.annualIncome >= 100000 ? '✅ Yes' : '❌ No'}</p>
               <p>KYC Verified: {customerKYC?.verificationStatus === 'verified' ? '✅ Yes' : '❌ No'}</p>
+              <p>CIBIL Score Available: {cibilScore ? '✅ Yes' : '❌ No'}</p>
             </div>
           </div>
         )}
+
 
         {/* KYC Status & Associated Banks */}
         {customerKYC ? (
@@ -500,7 +637,7 @@ useEffect(() => {
                 <div className="space-y-2">
                   <div className="flex items-center justify-between p-2 bg-purple-50 rounded-lg border border-purple-200">
                     <span className="text-sm text-purple-700">CIBIL Score</span>
-                    <span className={`font-bold text-sm ${customerCreditProfile.cibilScore >= 750 ? 'text-green-600' : customerCreditProfile.cibilScore >= 650 ? 'text-yellow-600' : 'text-red-600'}`}>
+                    <span className={`font-bold text-sm ${customerCreditProfile.cibilScore >= 500 ? 'text-green-600' : customerCreditProfile.cibilScore >= 300 ? 'text-yellow-600' : 'text-red-600'}`}>
                       {customerCreditProfile.cibilScore}
                     </span>
                   </div>
@@ -982,9 +1119,9 @@ useEffect(() => {
 
                 {/* Tab Content */}
                 <div className="min-h-96">
-                  {activesTab === 'eligibility' && <LoanEligibility  customer={customer}/>}
+                  {activesTab === 'eligibility' && <LoanEligibility customer={customer} cibilScore={cibilScore} />}
                   {activesTab === 'apply' && <LoanApplicationForm customer={customer}/>}
-                  {activesTab === 'status' && (
+               {activesTab === 'status' && (
                     <div className="space-y-6">
                       <div className="bg-gradient-to-r from-blue-600 to-blue-700 rounded-lg p-6 text-white">
                         <h2 className="text-2xl font-bold mb-2">Application Status</h2>
@@ -1005,43 +1142,62 @@ useEffect(() => {
                         </div>
                       ) : (
                         <div className="space-y-4">
-                          {applications.map((app: any) => (
-                            <div key={app.id} className="bg-white rounded-lg shadow-sm p-6">
-                              <div className="flex items-center justify-between mb-4">
-                                <div>
-                                  <h3 className="text-lg font-semibold text-gray-900">{app.loanProductName}</h3>
-                                  <p className="text-sm text-gray-600">Applied on {new Date(app.appliedDate).toLocaleDateString()}</p>
+                          {applications.map((app: any) => {
+                            // Create safe object with fallback values to prevent undefined errors
+                            const safeApp = {
+                              id: app.id || `temp-${Date.now()}`,
+                              loanProductName: app.loanProductName || app.loanType || 'Unknown Loan',
+                              appliedDate: app.appliedDate || app.createdAt || new Date().toISOString(),
+                              status: app.status || 'pending',
+                              requestedAmount: app.requestedAmount || app.amount || 0,
+                              tenure: app.tenure || 0,
+                              remarks: app.remarks || app.comments || null
+                            };
+
+                            return (
+                              <div key={safeApp.id} className="bg-white rounded-lg shadow-sm p-6">
+                                <div className="flex items-center justify-between mb-4">
+                                  <div>
+                                    <h3 className="text-lg font-semibold text-gray-900">{safeApp.loanProductName}</h3>
+                                    <p className="text-sm text-gray-600">
+                                      Applied on {new Date(safeApp.appliedDate).toLocaleDateString()}
+                                    </p>
+                                  </div>
+                                  <span className={`px-3 py-1 rounded-full text-sm font-medium capitalize ${getStatusColor(safeApp.status)}`}>
+                                    {safeApp.status.replace('_', ' ')}
+                                  </span>
                                 </div>
-                                <span className={`px-3 py-1 rounded-full text-sm font-medium capitalize ${getStatusColor(app.status)}`}>
-                                  {app.status.replace('_', ' ')}
-                                </span>
-                              </div>
-                              
-                              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                                <div>
-                                  <span className="text-sm text-gray-600">Requested Amount</span>
-                                  <div className="text-lg font-semibold text-gray-900">
-                                    ₹{app.requestedAmount.toLocaleString()}
+                                
+                                <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                                  <div>
+                                    <span className="text-sm text-gray-600">Requested Amount</span>
+                                    <div className="text-lg font-semibold text-gray-900">
+                                      ₹{safeApp.requestedAmount.toLocaleString()}
+                                    </div>
+                                  </div>
+                                  <div>
+                                    <span className="text-sm text-gray-600">Tenure</span>
+                                    <div className="text-lg font-semibold text-gray-900">
+                                      {safeApp.tenure > 0 ? `${safeApp.tenure} months` : 'Not specified'}
+                                    </div>
+                                  </div>
+                                  <div>
+                                    <span className="text-sm text-gray-600">Application ID</span>
+                                    <div className="text-sm font-mono text-gray-700">
+                                      {safeApp.id && safeApp.id.length > 8 ? `${safeApp.id.slice(0, 8)}...` : safeApp.id}
+                                    </div>
                                   </div>
                                 </div>
-                                <div>
-                                  <span className="text-sm text-gray-600">Tenure</span>
-                                  <div className="text-lg font-semibold text-gray-900">{app.tenure} months</div>
-                                </div>
-                                <div>
-                                  <span className="text-sm text-gray-600">Application ID</span>
-                                  <div className="text-sm font-mono text-gray-700">{app.id.slice(0, 8)}...</div>
-                                </div>
-                              </div>
 
-                              {app.remarks && (
-                                <div className="mt-4 p-3 bg-gray-50 rounded-lg">
-                                  <span className="text-sm font-medium text-gray-700">Remarks:</span>
-                                  <p className="text-sm text-gray-600 mt-1">{app.remarks}</p>
-                                </div>
-                              )}
-                            </div>
-                          ))}
+                                {safeApp.remarks && (
+                                  <div className="mt-4 p-3 bg-gray-50 rounded-lg">
+                                    <span className="text-sm font-medium text-gray-700">Remarks:</span>
+                                    <p className="text-sm text-gray-600 mt-1">{safeApp.remarks}</p>
+                                  </div>
+                                )}
+                              </div>
+                            );
+                          })}
                         </div>
                       )}
                     </div>
@@ -1123,6 +1279,78 @@ useEffect(() => {
               )}
             </div>
           )}
+          {/* Account Statement*/}
+          {activeTab === 'accountStatement' && (
+  <div className="space-y-4">
+    {/* Inputs */}
+    <div className="grid grid-cols-1 md:grid-cols-2 gap-4 max-w-xl">
+      <div>
+        <label className="block text-sm font-medium text-gray-700 mb-1">Bank</label>
+        <input
+          type="text"
+          className="w-full px-3 py-2 border border-gray-300 rounded-lg"
+          value={bank}
+          onChange={(e) => setBank(e.target.value)}
+          placeholder="e.g., HDFC"
+        />
+      </div>
+      <div>
+        <label className="block text-sm font-medium text-gray-700 mb-1">Account Number</label>
+        <input
+          type="text"
+          className="w-full px-3 py-2 border border-gray-300 rounded-lg"
+          value={accountNumber}
+          onChange={(e) => setAccountNumber(e.target.value)}
+          placeholder="e.g., 50001234567890"
+        />
+      </div>
+      <div>
+        <label className="block text-sm font-medium text-gray-700 mb-1">From Date</label>
+        <input
+          type="date"
+          className="w-full px-3 py-2 border border-gray-300 rounded-lg"
+          value={fromDate}
+          onChange={(e) => setFromDate(e.target.value)}
+        />
+      </div>
+      <div>
+        <label className="block text-sm font-medium text-gray-700 mb-1">To Date</label>
+        <input
+          type="date"
+          className="w-full px-3 py-2 border border-gray-300 rounded-lg"
+          value={toDate}
+          onChange={(e) => setToDate(e.target.value)}
+        />
+      </div>
+    </div>
+
+    {/* Generate Button */}
+    <button
+      onClick={generateStatement}
+      className="px-4 py-2 bg-teal-600 text-white rounded-lg hover:bg-teal-700 transition"
+      disabled={!bank || !accountNumber || !fromDate || !toDate || loading}
+    >
+      {loading ? 'Generating...' : 'Generate Statement'}
+    </button>
+
+    {/* Error */}
+    {error && <p className="text-red-500 text-sm">{error}</p>}
+
+    {/* PDF Preview */}
+    {pdfBase64 && (
+      <div className="mt-6">
+        <h3 className="text-lg font-semibold text-gray-800 mb-2">Statement Preview</h3>
+        <iframe
+          src={`data:application/pdf;base64,${pdfBase64}`}
+          width="100%"
+          height="600px"
+          className="border border-gray-300 rounded-lg"
+        />
+      </div>
+    )}
+  </div>
+)}
+
         </div>
       </div>
     </div>

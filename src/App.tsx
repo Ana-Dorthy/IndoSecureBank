@@ -15,7 +15,7 @@ import LoanManagement from './components/LoanManagement';
 import ReportRequest from './components/ReportRequest';
 import { banksApi, branchesApi, customersApi, kycApi, employeesApi, accountsApi, transactionsApi } from './services/api';
 
-type ActiveTab = 'banks' | 'branches' | 'customers' | 'kyc' | 'employees' | 'operations' | 'loans' | 'banking-ops' | 'reports';
+type ActiveTab = 'banks' | 'branches' | 'customers' | 'kyc' | 'employees' | 'operations' | 'loans' | 'banking-ops' | 'reports' ;
 type UserMode = 'home' | 'admin' | 'customer';
 
 function App() {
@@ -542,7 +542,7 @@ const handleCustomerLogin = (panNumber: string, password: string) => {
     { id: 'operations' as ActiveTab, label: 'Customer Operations', icon: CreditCard, color: 'teal' },
     { id: 'loans' as ActiveTab, label: 'Loan Management', icon: Banknote, color: 'rose' },
     { id: 'banking-ops' as ActiveTab, label: 'Banking Operations', icon: Shield, color: 'violet' },
-    { id: 'reports' as ActiveTab, label: 'Reports', icon: FileText, color: 'emerald' }
+    // { id: 'reports' as ActiveTab, label: 'Reports', icon: FileText, color: 'emerald' }
   ];
 
   const getTabColorClasses = (color: string, isActive: boolean, isDisabled: boolean) => {
@@ -706,7 +706,7 @@ const handleCustomerLogin = (panNumber: string, password: string) => {
             />
           )}
 
-          {activeTab === 'reports' && (
+          {/* {activeTab === 'reports' && (
             <ReportRequest
               banks={banks}
               branches={branches}
@@ -715,7 +715,7 @@ const handleCustomerLogin = (panNumber: string, password: string) => {
               transactions={transactions}
               onSendReportRequest={sendReportRequest}
             />
-          )}
+          )} */}
         </div>
 
         {/* Footer */}

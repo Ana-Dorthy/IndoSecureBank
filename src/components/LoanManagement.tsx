@@ -66,20 +66,6 @@ interface LoanEligibility {
   reasons: string[];
 }
 
-// Mock data
-const mockCustomers: Customer[] = [
-  { id: '1', firstName: 'John', lastName: 'Doe', email: 'john@example.com', annualIncome: 600000, monthlyIncome: 50000, employmentType: 'salaried' },
-  { id: '2', firstName: 'Jane', lastName: 'Smith', email: 'jane@example.com', annualIncome: 800000, monthlyIncome: 66667, employmentType: 'self_employed' },
-  { id: '3', firstName: 'Bob', lastName: 'Johnson', email: 'bob@example.com', annualIncome: 300000, monthlyIncome: 25000, employmentType: 'salaried' },
-];
-
-const mockAccounts: Account[] = [
-  { id: '1', customerId: '1', accountType: 'savings' },
-  { id: '2', customerId: '1', accountType: 'current' },
-  { id: '3', customerId: '2', accountType: 'current' },
-  { id: '4', customerId: '3', accountType: 'savings' },
-];
-
 export default function ComprehensiveLoanManagement() {
   const [activeView, setActiveView] = useState<'customer' | 'officer'>('customer');
   const [currentUser, setCurrentUser] = useState({ name: 'John Officer', role: 'loan_officer' });
@@ -100,6 +86,10 @@ export default function ComprehensiveLoanManagement() {
   
   // Shared state
   const [loanApplications, setLoanApplications] = useState<LoanApplication[]>([]);
+  const [customers, setCustomers] = useState<Customer[]>([]);
+  const [accounts, setAccounts] = useState<Account[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
   
   // Form states
   const [jewelryForm, setJewelryForm] = useState({
@@ -142,22 +132,90 @@ export default function ComprehensiveLoanManagement() {
     collateral: ''
   });
 
-  // Load initial data
+  // Load customers and accounts data
   useEffect(() => {
-    const savedApplications = localStorage.getItem('loan_applications');
-    if (savedApplications) {
-      setLoanApplications(JSON.parse(savedApplications));
-    }
+    const fetchData = async () => {
+      try {
+        setError(null);
+        const token = 'eyJhbGciOiJSUzI1NiIsInR5cCI6IkpXVCJ9.eyJyb2xlIjoiYWRtaW4iLCJpYXQiOjE3NTQ5OTM2MDksImV4cCI6MTc1NDk5NzIwOX0.YoqvMikuYOms7Rn91B3P3pvz9dHs1Tr11RuvJpgb2nw-axVBlKX9DLDcaxqDKjO6scKs5Gs8XjAYwvIOJA-gvNc_iIdzE6d-8HZwlbNNFfTWbebsZRCGuIt-8hKQLgeg7Tf0hRYmbtXc3ZNQpMVb_W7_QyF6pRxk2_m0MU-PGHEZxeHAOeoCouQISSybjBYZDqhSyS_GO9jzrhYmGtB3jqacFUIqUvAKSZlTw4wfcTLc9VTikIHSbdIWz_8hooB1XJfk8k5e1uUMIp69_fLFskXq_RC-nnA6pgm9cwZXQ4YsRzEouf5VljGuaOf1C7JKPo1rwGCNZBxDU8KeWlA6uw';
+        
+        const headers = {
+          'Authorization': `Bearer ${token}`,
+          'Content-Type': 'application/json'
+        };
+
+        const [customerRes, accountRes] = await Promise.all([
+          fetch('http://localhost:5000/api/customers', { headers }),
+          fetch('http://localhost:5000/api/accounts', { headers })
+        ]);
+
+        if (!customerRes.ok || !accountRes.ok) {
+          throw new Error('Failed to fetch data from server');
+        }
+
+        const customerData = await customerRes.json();
+        const accountData = await accountRes.json();
+
+        // Ensure data is arrays
+        setCustomers(Array.isArray(customerData) ? customerData : []);
+        setAccounts(Array.isArray(accountData) ? accountData : []);
+      } catch (err) {
+        console.error('Error fetching data:', err);
+        setError('Failed to load data from server. Using mock data instead.');
+        
+        // Fallback to mock data
+        const mockCustomers = [
+          { id: '1', firstName: 'John', lastName: 'Doe', email: 'john@example.com', annualIncome: 600000, monthlyIncome: 50000, employmentType: 'salaried' },
+          { id: '2', firstName: 'Jane', lastName: 'Smith', email: 'jane@example.com', annualIncome: 800000, monthlyIncome: 66667, employmentType: 'self_employed' },
+          { id: '3', firstName: 'Bob', lastName: 'Johnson', email: 'bob@example.com', annualIncome: 300000, monthlyIncome: 25000, employmentType: 'salaried' },
+        ];
+        
+        const mockAccounts = [
+          { id: '1', customerId: '1', accountType: 'savings' as const },
+          { id: '2', customerId: '1', accountType: 'current' as const },
+          { id: '3', customerId: '2', accountType: 'current' as const },
+          { id: '4', customerId: '3', accountType: 'savings' as const },
+        ];
+        
+        setCustomers(mockCustomers);
+        setAccounts(mockAccounts);
+      } finally {
+        setLoading(false);
+      }
+    };
+
+    fetchData();
   }, []);
 
-  // Save applications to localStorage
+  // Load loan applications
   useEffect(() => {
-    localStorage.setItem('loan_applications', JSON.stringify(loanApplications));
-  }, [loanApplications]);
+    const fetchLoans = async () => {
+      try {
+        const token = 'eyJhbGciOiJSUzI1NiIsInR5cCI6IkpXVCJ9.eyJyb2xlIjoiYWRtaW4iLCJpYXQiOjE3NTQ5OTM2MDksImV4cCI6MTc1NDk5NzIwOX0.YoqvMikuYOms7Rn91B3P3pvz9dHs1Tr11RuvJpgb2nw-axVBlKX9DLDcaxqDKjO6scKs5Gs8XjAYwvIOJA-gvNc_iIdzE6d-8HZwlbNNFfTWbebsZRCGuIt-8hKQLgeg7Tf0hRYmbtXc3ZNQpMVb_W7_QyF6pRxk2_m0MU-PGHEZxeHAOeoCouQISSybjBYZDqhSyS_GO9jzrhYmGtB3jqacFUIqUvAKSZlTw4wfcTLc9VTikIHSbdIWz_8hooB1XJfk8k5e1uUMIp69_fLFskXq_RC-nnA6pgm9cwZXQ4YsRzEouf5VljGuaOf1C7JKPo1rwGCNZBxDU8KeWlA6uw';
+
+        const res = await fetch('http://localhost:5000/api/loans', {
+          headers: {
+            'Authorization': `Bearer ${token}`,
+            'Content-Type': 'application/json'
+          }
+        });
+
+        if (!res.ok) throw new Error('Failed to load loans');
+        const data = await res.json();
+        setLoanApplications(Array.isArray(data) ? data : []);
+      } catch (err) {
+        console.error('Error loading loans:', err);
+        // Initialize with empty array if API fails
+        setLoanApplications([]);
+      }
+    };
+
+    fetchLoans();
+  }, []);
 
   // Eligibility check
   const checkEligibility = (customerId: string): LoanEligibility => {
-    const customer = mockCustomers.find(c => c.id === customerId);
+    const customer = customers.find(c => c.id === customerId);
     if (!customer) {
       return {
         jewelry: false,
@@ -169,7 +227,7 @@ export default function ComprehensiveLoanManagement() {
     }
 
     const annualIncome = customer.annualIncome || 0;
-    const hasCurrent = mockAccounts.some(acc =>
+    const hasCurrent = accounts.some(acc =>
       acc.customerId === customerId && acc.accountType === 'current'
     );
 
@@ -196,13 +254,19 @@ export default function ComprehensiveLoanManagement() {
       setActiveLoanType('');
       setIsFormOpen(false);
     }
-  }, [selectedCustomer]);
+  }, [selectedCustomer, customers, accounts]);
 
   // Utility functions
-  const formatCurrency = (amount: number) => `₹${amount.toLocaleString()}`;
-  
+  // const formatCurrency = (amount: number) => `₹${amount.toLocaleString()}`;
+ const formatCurrency = (amount?: number) =>
+  (amount ?? 0).toLocaleString('en-IN', {
+    style: 'currency',
+    currency: 'INR',
+    minimumFractionDigits: 2,
+  });
+ 
   const getCustomerName = (customerId: string) => {
-    const customer = mockCustomers.find(c => c.id === customerId);
+    const customer = customers.find(c => c.id === customerId);
     return customer ? `${customer.firstName} ${customer.lastName}` : 'Unknown';
   };
 
@@ -228,7 +292,7 @@ export default function ComprehensiveLoanManagement() {
 
   // Loan application handler
   const handleLoanApplication = (loanType: 'jewelry' | 'vehicle' | 'home' | 'business') => {
-    const customer = mockCustomers.find(c => c.id === selectedCustomer);
+    const customer = customers.find(c => c.id === selectedCustomer);
     if (!customer) return;
 
     let details: any = {};
@@ -331,13 +395,17 @@ export default function ComprehensiveLoanManagement() {
   };
 
   // Filter applications for officer view
-  const filteredApplications = loanApplications.filter(app => {
-    const matchesStatus = filterStatus === 'all' || app.status === filterStatus;
-    const matchesSearch = app.customerName.toLowerCase().includes(searchTerm.toLowerCase()) ||
-                         app.customerEmail.toLowerCase().includes(searchTerm.toLowerCase()) ||
-                         app.loanProductName.toLowerCase().includes(searchTerm.toLowerCase());
-    return matchesStatus && matchesSearch;
-  });
+  // const filteredApplications = loanApplications.filter(app => {
+  //   const matchesStatus = filterStatus === 'all' || app.status === filterStatus;
+  //   const matchesSearch = app?.customerName.toLowerCase().includes(searchTerm.toLowerCase()) ||
+  //                        app?.customerEmail.toLowerCase().includes(searchTerm.toLowerCase()) ||
+  //                        app?.loanProductName.toLowerCase().includes(searchTerm.toLowerCase());
+  //   return matchesStatus && matchesSearch;
+  // });
+const filteredApplications = loanApplications.filter(app => {
+  const name = app.customerName ?? ''; // fallback to empty string
+  return name.toLowerCase().includes(searchTerm.toLowerCase());
+});
 
   // Statistics for officer dashboard
   const stats = {
@@ -435,464 +503,816 @@ export default function ComprehensiveLoanManagement() {
               ? 'Apply for loans and check eligibility' 
               : `Welcome back, ${currentUser.name}! Manage and review loan applications`}
           </p>
+          
+          {/* Error Alert */}
+          {error && (
+            <div className="mt-4 bg-yellow-50 border border-yellow-200 rounded-lg p-4">
+              <div className="flex items-center">
+                <AlertTriangle className="h-5 w-5 text-yellow-600 mr-2" />
+                <p className="text-yellow-800">{error}</p>
+              </div>
+            </div>
+          )}
         </div>
 
-        {/* Customer View */}
-        {activeView === 'customer' && (
-          <div>
-            {/* Customer Selection */}
-            <div className="bg-white rounded-lg shadow-sm p-6 mb-6">
-              <label className="block mb-2 font-medium">Select Customer</label>
-              <select
-                value={selectedCustomer}
-                onChange={e => setSelectedCustomer(e.target.value)}
-                className="w-full max-w-md px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-rose-500 focus:border-transparent"
-              >
-                <option value="">Choose a customer</option>
-                {mockCustomers.map(c => (
-                  <option key={c.id} value={c.id}>
-                    {c.firstName} {c.lastName} - ₹{c.annualIncome.toLocaleString()}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            {/* Customer Profile */}
-            {selectedCustomer && eligibility && (
-              <div className="mb-6 bg-blue-50 border border-blue-200 rounded-lg p-4 flex items-center gap-3">
-                <DollarSign className="h-5 w-5 text-blue-600" />
-                <div>
-                  <h4 className="font-semibold text-blue-800">Customer Financial Profile</h4>
-                  <p className="text-blue-700">
-                    {getCustomerName(selectedCustomer)} – ₹{(mockCustomers.find(c=>c.id===selectedCustomer)?.annualIncome||0).toLocaleString()}
-                  </p>
-                </div>
-              </div>
-            )}
-
-            {/* Eligibility Grid */}
-            {selectedCustomer && eligibility && (
-              <div className="mb-8">
-                <h3 className="text-lg font-semibold mb-4">
-                  Loan Eligibility for {getCustomerName(selectedCustomer)}
-                </h3>
-                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 mb-4">
-                  {loanTypes.map(lt => {
-                    const isEligible = !!eligibility[lt.id as keyof LoanEligibility];
-                    const Icon = lt.icon;
-                    return (
-                      <div
-                        key={lt.id}
-                        onClick={() => isEligible && (setActiveLoanType(lt.id), setIsFormOpen(true))}
-                        className={
-                          `p-4 rounded-lg border-2 transition-all ` +
-                          (isEligible
-                            ? `${lt.bg} ${lt.border} cursor-pointer hover:shadow-md`
-                            : 'bg-gray-50 border-gray-200 opacity-50')
-                        }
-                      >
-                        <div className="flex items-center mb-2">
-                          <Icon className={`h-6 w-6 ${isEligible ? lt.color : 'text-gray-400'}`} />
-                          <h4 className={`ml-2 font-semibold ${isEligible ? 'text-gray-800' : 'text-gray-500'}`}>
-                            {lt.name}
-                          </h4>
-                          {isEligible
-                            ? <CheckCircle className="h-5 w-5 text-green-600 ml-auto"/>
-                            : <XCircle className="h-5 w-5 text-red-600 ml-auto"/>}
-                        </div>
-                        <p className={`text-sm mb-1 ${isEligible ? 'text-gray-600' : 'text-gray-400'}`}>
-                          {lt.desc}
-                        </p>
-                        <p className={`text-xs mb-2 font-medium ${isEligible ? 'text-blue-600' : 'text-gray-400'}`}>
-                          {lt.req}
-                        </p>
-                        {lt.features.map((f,i) => (
-                          <div key={i} className="flex items-center mb-1">
-                            <span className={`inline-block w-2 h-2 rounded-full ${isEligible?'bg-green-500':'bg-gray-400'}`} />
-                            <span className={`ml-1 text-xs ${isEligible?'text-gray-600':'text-gray-400'}`}>{f}</span>
-                          </div>
-                        ))}
-                        {isEligible && (
-                          <button className={
-                            `w-full mt-3 px-3 py-2 rounded-lg text-white text-sm font-medium transition-opacity bg-${lt.color.split('-')[1]}-600`
-                          }>
-                            Apply Now
-                          </button>
-                        )}
-                      </div>
-                    );
-                  })}
+        {/* Loading State */}
+        {loading ? (
+          <div className="flex items-center justify-center py-12">
+            <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-rose-600"></div>
+            <span className="ml-3 text-gray-600">Loading...</span>
+          </div>
+        ) : (
+          <>
+            {/* Customer View */}
+            {activeView === 'customer' && (
+              <div>
+                {/* Customer Selection */}
+                <div className="bg-white rounded-lg shadow-sm p-6 mb-6">
+                  <label className="block mb-2 font-medium">Select Customer</label>
+                  <select
+                    value={selectedCustomer}
+                    onChange={e => setSelectedCustomer(e.target.value)}
+                    className="w-full max-w-md px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-rose-500 focus:border-transparent"
+                  >
+                    <option value="">Choose a customer</option>
+                    {customers.map(c => (
+                      <option key={c.id} value={c.id}>
+                        {c.firstName} {c.lastName} - ₹{c.annualIncome.toLocaleString()}
+                      </option>
+                    ))}
+                  </select>
                 </div>
 
-                {/* Eligibility reasons */}
-                {eligibility.reasons.length > 0 && (
-                  <div className="bg-red-50 border border-red-200 rounded-lg p-4">
-                    <div className="flex items-center mb-2">
-                      <AlertTriangle className="h-5 w-5 text-red-600" />
-                      <h4 className="ml-2 font-semibold text-red-800">Income Requirements Not Met</h4>
+                {/* Customer Profile */}
+                {selectedCustomer && eligibility && (
+                  <div className="mb-6 bg-blue-50 border border-blue-200 rounded-lg p-4 flex items-center gap-3">
+                    <DollarSign className="h-5 w-5 text-blue-600" />
+                    <div>
+                      <h4 className="font-semibold text-blue-800">Customer Financial Profile</h4>
+                      <p className="text-blue-700">
+                        {getCustomerName(selectedCustomer)} – ₹{(customers.find(c=>c.id===selectedCustomer)?.annualIncome||0).toLocaleString()}
+                      </p>
                     </div>
-                    <ul className="list-disc pl-5 text-red-700 mb-3">
-                      {eligibility.reasons.map((r,i) => <li key={i} className="text-sm">{r}</li>)}
-                    </ul>
-                    <p className="bg-red-100 p-2 rounded text-red-800 text-sm font-medium">
-                      💡 Tip: Eligibility is based solely on your annual income. No account history requirements!
-                    </p>
+                  </div>
+                )}
+
+                {/* Eligibility Grid */}
+                {selectedCustomer && eligibility && (
+                  <div className="mb-8">
+                    <h3 className="text-lg font-semibold mb-4">
+                      Loan Eligibility for {getCustomerName(selectedCustomer)}
+                    </h3>
+                    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 mb-4">
+                      {loanTypes.map(lt => {
+                        const isEligible = !!eligibility[lt.id as keyof LoanEligibility];
+                        const Icon = lt.icon;
+                        return (
+                          <div
+                            key={lt.id}
+                            onClick={() => isEligible && (setActiveLoanType(lt.id), setIsFormOpen(true))}
+                            className={
+                              `p-4 rounded-lg border-2 transition-all ` +
+                              (isEligible
+                                ? `${lt.bg} ${lt.border} cursor-pointer hover:shadow-md`
+                                : 'bg-gray-50 border-gray-200 opacity-50')
+                            }
+                          >
+                            <div className="flex items-center mb-2">
+                              <Icon className={`h-6 w-6 ${isEligible ? lt.color : 'text-gray-400'}`} />
+                              <h4 className={`ml-2 font-semibold ${isEligible ? 'text-gray-800' : 'text-gray-500'}`}>
+                                {lt.name}
+                              </h4>
+                              {isEligible
+                                ? <CheckCircle className="h-5 w-5 text-green-600 ml-auto"/>
+                                : <XCircle className="h-5 w-5 text-red-600 ml-auto"/>}
+                            </div>
+                            <p className={`text-sm mb-1 ${isEligible ? 'text-gray-600' : 'text-gray-400'}`}>
+                              {lt.desc}
+                            </p>
+                            <p className={`text-xs mb-2 font-medium ${isEligible ? 'text-blue-600' : 'text-gray-400'}`}>
+                              {lt.req}
+                            </p>
+                            {lt.features.map((f,i) => (
+                              <div key={i} className="flex items-center mb-1">
+                                <span className={`inline-block w-2 h-2 rounded-full ${isEligible?'bg-green-500':'bg-gray-400'}`} />
+                                <span className={`ml-1 text-xs ${isEligible?'text-gray-600':'text-gray-400'}`}>{f}</span>
+                              </div>
+                            ))}
+                            {isEligible && (
+                              <button className="w-full mt-3 px-3 py-2 rounded-lg bg-rose-600 text-white text-sm font-medium hover:bg-rose-700 transition-colors">
+                                Apply Now
+                              </button>
+                            )}
+                          </div>
+                        );
+                      })}
+                    </div>
+
+                    {/* Eligibility reasons */}
+                    {eligibility.reasons.length > 0 && (
+                      <div className="bg-red-50 border border-red-200 rounded-lg p-4">
+                        <div className="flex items-center mb-2">
+                          <AlertTriangle className="h-5 w-5 text-red-600" />
+                          <h4 className="ml-2 font-semibold text-red-800">Income Requirements Not Met</h4>
+                        </div>
+                        <ul className="list-disc pl-5 text-red-700 mb-3">
+                          {eligibility.reasons.map((r,i) => <li key={i} className="text-sm">{r}</li>)}
+                        </ul>
+                        <p className="bg-red-100 p-2 rounded text-red-800 text-sm font-medium">
+                          💡 Tip: Eligibility is based solely on your annual income. No account history requirements!
+                        </p>
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                {/* Jewelry Loan Form */}
+                {isFormOpen && activeLoanType === 'jewelry' && (
+                  <div className="bg-white rounded-lg shadow-sm p-6 mb-6">
+                    <h3 className="text-lg font-semibold mb-4">Jewelry Loan Application</h3>
+                    <form onSubmit={e => { e.preventDefault(); handleLoanApplication('jewelry'); }} className="grid md:grid-cols-2 gap-4">
+                      <div>
+                        <label className="block mb-1 text-sm font-medium">Gold Weight (g)</label>
+                        <input 
+                          type="number" 
+                          required 
+                          min={1}
+                          value={jewelryForm.goldWeight}
+                          onChange={e => setJewelryForm(f => ({...f, goldWeight: +e.target.value}))}
+                          className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-yellow-500 focus:border-transparent" 
+                        />
+                      </div>
+                      <div>
+                        <label className="block mb-1 text-sm font-medium">Gold Purity</label>
+                        <select 
+                          required
+                          value={jewelryForm.goldPurity}
+                          onChange={e => setJewelryForm(f => ({...f, goldPurity: e.target.value}))}
+                          className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-yellow-500 focus:border-transparent"
+                        >
+                          <option>22K</option>
+                          <option>18K</option>
+                          <option>14K</option>
+                        </select>
+                      </div>
+                      <div>
+                        <label className="block mb-1 text-sm font-medium">Ornament Type</label>
+                        <input 
+                          type="text" 
+                          required
+                          value={jewelryForm.ornamentType}
+                          onChange={e => setJewelryForm(f => ({...f, ornamentType: e.target.value}))}
+                          className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-yellow-500 focus:border-transparent"
+                          placeholder="e.g. Necklace, Ring, Bangles"
+                        />
+                      </div>
+                      <div>
+                        <label className="block mb-1 text-sm font-medium">Estimated Value (₹)</label>
+                        <input 
+                          type="number" 
+                          required 
+                          min={1000}
+                          value={jewelryForm.estimatedValue}
+                          onChange={e => setJewelryForm(f => ({...f, estimatedValue: +e.target.value}))}
+                          className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-yellow-500 focus:border-transparent"
+                        />
+                      </div>
+                      <div>
+                        <label className="block mb-1 text-sm font-medium">Loan Amount (₹)</label>
+                        <input 
+                          type="number" 
+                          required 
+                          min={1000} 
+                          max={jewelryForm.estimatedValue * 0.75}
+                          value={jewelryForm.loanAmount}
+                          onChange={e => setJewelryForm(f => ({...f, loanAmount: +e.target.value}))}
+                          className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-yellow-500 focus:border-transparent"
+                        />
+                        <p className="text-xs text-gray-500 mt-1">
+                          Max ₹{Math.floor(jewelryForm.estimatedValue * 0.75).toLocaleString()} (75% of value)
+                        </p>
+                      </div>
+                      <div>
+                        <label className="block mb-1 text-sm font-medium">Tenure (months)</label>
+                        <select 
+                          required
+                          value={jewelryForm.tenure}
+                          onChange={e => setJewelryForm(f => ({...f, tenure: +e.target.value}))}
+                          className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-yellow-500 focus:border-transparent"
+                        >
+                          {[6,12,18,24].map(x=> <option key={x} value={x}>{x} months</option>)}
+                        </select>
+                      </div>
+                      <div className="md:col-span-2 flex gap-3">
+                        <button 
+                          type="submit" 
+                          className="px-6 py-2 bg-yellow-600 text-white rounded-lg hover:bg-yellow-700 font-medium"
+                        >
+                          Submit Application
+                        </button>
+                        <button 
+                          type="button" 
+                          onClick={()=>setIsFormOpen(false)}
+                          className="px-6 py-2 bg-gray-300 text-gray-700 rounded-lg hover:bg-gray-400 font-medium"
+                        >
+                          Cancel
+                        </button>
+                      </div>
+                    </form>
+                  </div>
+                )}
+
+                {/* Vehicle Loan Form */}
+                {isFormOpen && activeLoanType === 'vehicle' && (
+                  <div className="bg-white rounded-lg shadow-sm p-6 mb-6">
+                    <h3 className="text-lg font-semibold mb-4">Vehicle Loan Application</h3>
+                    <form onSubmit={e => { e.preventDefault(); handleLoanApplication('vehicle'); }} className="grid md:grid-cols-2 gap-4">
+                      <div>
+                        <label className="block mb-1 text-sm font-medium">Vehicle Type</label>
+                        <select 
+                          required
+                          value={vehicleForm.vehicleType}
+                          onChange={e => setVehicleForm(f => ({...f, vehicleType: e.target.value}))}
+                          className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                        >
+                          <option value="car">Car</option>
+                          <option value="bike">Bike</option>
+                          <option value="truck">Truck</option>
+                        </select>
+                      </div>
+                      <div>
+                        <label className="block mb-1 text-sm font-medium">Make</label>
+                        <input 
+                          type="text" 
+                          required
+                          value={vehicleForm.make}
+                          onChange={e => setVehicleForm(f => ({...f, make: e.target.value}))}
+                          className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                          placeholder="e.g. Honda, Toyota"
+                        />
+                      </div>
+                      <div>
+                        <label className="block mb-1 text-sm font-medium">Model</label>
+                        <input 
+                          type="text" 
+                          required
+                          value={vehicleForm.model}
+                          onChange={e => setVehicleForm(f => ({...f, model: e.target.value}))}
+                          className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                          placeholder="e.g. City, Camry"
+                        />
+                      </div>
+                      <div>
+                        <label className="block mb-1 text-sm font-medium">Year</label>
+                        <input 
+                          type="number" 
+                          required 
+                          min={2010}
+                          max={new Date().getFullYear() + 1}
+                          value={vehicleForm.year}
+                          onChange={e => setVehicleForm(f => ({...f, year: +e.target.value}))}
+                          className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                        />
+                      </div>
+                      <div>
+                        <label className="block mb-1 text-sm font-medium">Vehicle Value (₹)</label>
+                        <input 
+                          type="number" 
+                          required 
+                          min={50000}
+                          value={vehicleForm.vehicleValue}
+                          onChange={e => setVehicleForm(f => ({...f, vehicleValue: +e.target.value}))}
+                          className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                        />
+                      </div>
+                      <div>
+                        <label className="block mb-1 text-sm font-medium">Loan Amount (₹)</label>
+                        <input 
+                          type="number" 
+                          required 
+                          min={25000} 
+                          max={vehicleForm.vehicleValue * 0.9}
+                          value={vehicleForm.loanAmount}
+                          onChange={e => setVehicleForm(f => ({...f, loanAmount: +e.target.value}))}
+                          className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                        />
+                        <p className="text-xs text-gray-500 mt-1">
+                          Max ₹{Math.floor(vehicleForm.vehicleValue * 0.9).toLocaleString()} (90% of value)
+                        </p>
+                      </div>
+                      <div>
+                        <label className="block mb-1 text-sm font-medium">Down Payment (₹)</label>
+                        <input 
+                          type="number" 
+                          required 
+                          min={vehicleForm.vehicleValue * 0.1}
+                          value={vehicleForm.downPayment}
+                          onChange={e => setVehicleForm(f => ({...f, downPayment: +e.target.value}))}
+                          className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                        />
+                      </div>
+                      <div>
+                        <label className="block mb-1 text-sm font-medium">Tenure (months)</label>
+                        <select 
+                          required
+                          value={vehicleForm.tenure}
+                          onChange={e => setVehicleForm(f => ({...f, tenure: +e.target.value}))}
+                          className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                        >
+                          {[12,24,36,48,60,72,84].map(x=> <option key={x} value={x}>{x} months</option>)}
+                        </select>
+                      </div>
+                      <div className="md:col-span-2 flex gap-3">
+                        <button 
+                          type="submit" 
+                          className="px-6 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 font-medium"
+                        >
+                          Submit Application
+                        </button>
+                        <button 
+                          type="button" 
+                          onClick={()=>setIsFormOpen(false)}
+                          className="px-6 py-2 bg-gray-300 text-gray-700 rounded-lg hover:bg-gray-400 font-medium"
+                        >
+                          Cancel
+                        </button>
+                      </div>
+                    </form>
+                  </div>
+                )}
+
+                {/* Home Loan Form */}
+                {isFormOpen && activeLoanType === 'home' && (
+                  <div className="bg-white rounded-lg shadow-sm p-6 mb-6">
+                    <h3 className="text-lg font-semibold mb-4">Home Loan Application</h3>
+                    <form onSubmit={e => { e.preventDefault(); handleLoanApplication('home'); }} className="grid md:grid-cols-2 gap-4">
+                      <div>
+                        <label className="block mb-1 text-sm font-medium">Property Type</label>
+                        <select 
+                          required
+                          value={homeForm.propertyType}
+                          onChange={e => setHomeForm(f => ({...f, propertyType: e.target.value}))}
+                          className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-green-500 focus:border-transparent"
+                        >
+                          <option value="apartment">Apartment</option>
+                          <option value="villa">Villa</option>
+                          <option value="plot">Plot</option>
+                          <option value="house">Independent House</option>
+                        </select>
+                      </div>
+                      <div>
+                        <label className="block mb-1 text-sm font-medium">Construction Status</label>
+                        <select 
+                          required
+                          value={homeForm.constructionStatus}
+                          onChange={e => setHomeForm(f => ({...f, constructionStatus: e.target.value}))}
+                          className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-green-500 focus:border-transparent"
+                        >
+                          <option value="ready">Ready to Move</option>
+                          <option value="under_construction">Under Construction</option>
+                          <option value="new_construction">New Construction</option>
+                        </select>
+                      </div>
+                      <div className="md:col-span-2">
+                        <label className="block mb-1 text-sm font-medium">Property Address</label>
+                        <textarea 
+                          required
+                          value={homeForm.propertyAddress}
+                          onChange={e => setHomeForm(f => ({...f, propertyAddress: e.target.value}))}
+                          className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-green-500 focus:border-transparent"
+                          rows={2}
+                          placeholder="Enter complete property address"
+                        />
+                      </div>
+                      <div>
+                        <label className="block mb-1 text-sm font-medium">Property Value (₹)</label>
+                        <input 
+                          type="number" 
+                          required 
+                          min={500000}
+                          value={homeForm.propertyValue}
+                          onChange={e => setHomeForm(f => ({...f, propertyValue: +e.target.value}))}
+                          className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-green-500 focus:border-transparent"
+                        />
+                      </div>
+                      <div>
+                        <label className="block mb-1 text-sm font-medium">Loan Amount (₹)</label>
+                        <input 
+                          type="number" 
+                          required 
+                          min={100000} 
+                          max={homeForm.propertyValue * 0.8}
+                          value={homeForm.loanAmount}
+                          onChange={e => setHomeForm(f => ({...f, loanAmount: +e.target.value}))}
+                          className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-green-500 focus:border-transparent"
+                        />
+                        <p className="text-xs text-gray-500 mt-1">
+                          Max ₹{Math.floor(homeForm.propertyValue * 0.8).toLocaleString()} (80% of value)
+                        </p>
+                      </div>
+                      <div>
+                        <label className="block mb-1 text-sm font-medium">Down Payment (₹)</label>
+                        <input 
+                          type="number" 
+                          required 
+                          min={homeForm.propertyValue * 0.2}
+                          value={homeForm.downPayment}
+                          onChange={e => setHomeForm(f => ({...f, downPayment: +e.target.value}))}
+                          className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-green-500 focus:border-transparent"
+                        />
+                      </div>
+                      <div>
+                        <label className="block mb-1 text-sm font-medium">Tenure (months)</label>
+                        <select 
+                          required
+                          value={homeForm.tenure}
+                          onChange={e => setHomeForm(f => ({...f, tenure: +e.target.value}))}
+                          className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-green-500 focus:border-transparent"
+                        >
+                          {[120,180,240,300,360].map(x=> <option key={x} value={x}>{x} months ({Math.floor(x/12)} years)</option>)}
+                        </select>
+                      </div>
+                      <div className="md:col-span-2 flex gap-3">
+                        <button 
+                          type="submit" 
+                          className="px-6 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700 font-medium"
+                        >
+                          Submit Application
+                        </button>
+                        <button 
+                          type="button" 
+                          onClick={()=>setIsFormOpen(false)}
+                          className="px-6 py-2 bg-gray-300 text-gray-700 rounded-lg hover:bg-gray-400 font-medium"
+                        >
+                          Cancel
+                        </button>
+                      </div>
+                    </form>
+                  </div>
+                )}
+
+                {/* Business Loan Form */}
+                {isFormOpen && activeLoanType === 'business' && (
+                  <div className="bg-white rounded-lg shadow-sm p-6 mb-6">
+                    <h3 className="text-lg font-semibold mb-4">Business Loan Application</h3>
+                    <form onSubmit={e => { e.preventDefault(); handleLoanApplication('business'); }} className="grid md:grid-cols-2 gap-4">
+                      <div>
+                        <label className="block mb-1 text-sm font-medium">Business Type</label>
+                        <input 
+                          type="text" 
+                          required
+                          value={businessForm.businessType}
+                          onChange={e => setBusinessForm(f => ({...f, businessType: e.target.value}))}
+                          className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-purple-500 focus:border-transparent"
+                          placeholder="e.g. Manufacturing, Trading, Services"
+                        />
+                      </div>
+                      <div>
+                        <label className="block mb-1 text-sm font-medium">Business Age (years)</label>
+                        <input 
+                          type="number" 
+                          required 
+                          min={1}
+                          value={businessForm.businessAge}
+                          onChange={e => setBusinessForm(f => ({...f, businessAge: +e.target.value}))}
+                          className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-purple-500 focus:border-transparent"
+                        />
+                      </div>
+                      <div>
+                        <label className="block mb-1 text-sm font-medium">Annual Turnover (₹)</label>
+                        <input 
+                          type="number" 
+                          required 
+                          min={500000}
+                          value={businessForm.annualTurnover}
+                          onChange={e => setBusinessForm(f => ({...f, annualTurnover: +e.target.value}))}
+                          className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-purple-500 focus:border-transparent"
+                        />
+                      </div>
+                      <div>
+                        <label className="block mb-1 text-sm font-medium">Loan Amount (₹)</label>
+                        <input 
+                          type="number" 
+                          required 
+                          min={50000} 
+                          max={businessForm.annualTurnover * 0.3}
+                          value={businessForm.loanAmount}
+                          onChange={e => setBusinessForm(f => ({...f, loanAmount: +e.target.value}))}
+                          className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-purple-500 focus:border-transparent"
+                        />
+                        <p className="text-xs text-gray-500 mt-1">
+                          Max ₹{Math.floor(businessForm.annualTurnover * 0.3).toLocaleString()} (30% of turnover)
+                        </p>
+                      </div>
+                      <div>
+                        <label className="block mb-1 text-sm font-medium">Tenure (months)</label>
+                        <select 
+                          required
+                          value={businessForm.tenure}
+                          onChange={e => setBusinessForm(f => ({...f, tenure: +e.target.value}))}
+                          className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-purple-500 focus:border-transparent"
+                        >
+                          {[12,18,24,36,48,60].map(x=> <option key={x} value={x}>{x} months</option>)}
+                        </select>
+                      </div>
+                      <div>
+                        <label className="block mb-1 text-sm font-medium">Collateral</label>
+                        <input 
+                          type="text" 
+                          required
+                          value={businessForm.collateral}
+                          onChange={e => setBusinessForm(f => ({...f, collateral: e.target.value}))}
+                          className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-purple-500 focus:border-transparent"
+                          placeholder="e.g. Property, Equipment, Inventory"
+                        />
+                      </div>
+                      <div className="md:col-span-2">
+                        <label className="block mb-1 text-sm font-medium">Purpose of Loan</label>
+                        <textarea 
+                          required
+                          value={businessForm.purpose}
+                          onChange={e => setBusinessForm(f => ({...f, purpose: e.target.value}))}
+                          className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-purple-500 focus:border-transparent"
+                          rows={3}
+                          placeholder="Describe how you plan to use the loan amount"
+                        />
+                      </div>
+                      <div className="md:col-span-2 flex gap-3">
+                        <button 
+                          type="submit" 
+                          className="px-6 py-2 bg-purple-600 text-white rounded-lg hover:bg-purple-700 font-medium"
+                        >
+                          Submit Application
+                        </button>
+                        <button 
+                          type="button" 
+                          onClick={()=>setIsFormOpen(false)}
+                          className="px-6 py-2 bg-gray-300 text-gray-700 rounded-lg hover:bg-gray-400 font-medium"
+                        >
+                          Cancel
+                        </button>
+                      </div>
+                    </form>
+                  </div>
+                )}
+
+                {/* Customer Applications List */}
+                {selectedCustomer && loanApplications.filter(app => app.customerId === selectedCustomer).length > 0 && (
+                  <div className="bg-white rounded-lg shadow-sm p-6">
+                    <h3 className="text-lg font-semibold mb-4">Your Loan Applications</h3>
+                    <div className="space-y-4">
+                      {loanApplications
+                        .filter(app => app.customerId === selectedCustomer)
+                        .map(app => (
+                        <div key={app.id} className="bg-gray-50 border rounded-lg p-4">
+                          <div className="flex justify-between items-start flex-wrap gap-4">
+                            <div>
+                              <h4 className="font-semibold capitalize">{app.loanType} Loan</h4>
+                              <p className="text-sm text-gray-600">{app.purpose}</p>
+                            </div>
+                            <div className="text-right">
+                              <p className="text-rose-600 font-bold text-lg">
+                                {formatCurrency(app.amount)}
+                              </p>
+                              <p className="text-sm text-gray-600">{app.tenure} mo @ {app.interestRate}%</p>
+                            </div>
+                            <div className="text-right">
+                              <p className="text-sm text-gray-600">Applied: {new Date(app.applicationDate).toLocaleDateString()}</p>
+                              <div className="flex items-center mt-1 gap-1">
+                                {getStatusIcon(app.status)}
+                                <span className={`px-2 py-1 rounded-full text-xs font-medium ${getStatusColor(app.status)}`}>
+                                  {app.status.charAt(0).toUpperCase() + app.status.slice(1).replace('_', ' ')}
+                                </span>
+                              </div>
+                            </div>
+                          </div>
+                          {app.remarks && (
+                            <div className="mt-3 p-3 bg-yellow-50 border border-yellow-200 rounded">
+                              <p className="text-sm text-yellow-800">
+                                <strong>Officer Remarks:</strong> {app.remarks}
+                              </p>
+                            </div>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {/* No customer selected */}
+                {!selectedCustomer && (
+                  <div className="text-center py-12 text-gray-500 bg-white rounded-lg shadow-sm">
+                    <User className="h-12 w-12 mx-auto mb-4" />
+                    <h3 className="text-lg font-medium text-gray-900 mb-2">Select a Customer</h3>
+                    <p>Choose a customer to check loan eligibility and apply for loans.</p>
                   </div>
                 )}
               </div>
             )}
 
-            {/* Jewelry Loan Form */}
-            {isFormOpen && activeLoanType === 'jewelry' && (
-              <div className="bg-white rounded-lg shadow-sm p-6 mb-6">
-                <h3 className="text-lg font-semibold mb-4">Jewelry Loan Application</h3>
-                <form onSubmit={e => { e.preventDefault(); handleLoanApplication('jewelry'); }} className="grid md:grid-cols-2 gap-4">
-                  <div>
-                    <label className="block mb-1 text-sm font-medium">Gold Weight (g)</label>
-                    <input 
-                      type="number" 
-                      required 
-                      min={1}
-                      value={jewelryForm.goldWeight}
-                      onChange={e => setJewelryForm(f => ({...f, goldWeight: +e.target.value}))}
-                      className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-yellow-500 focus:border-transparent" 
-                    />
-                  </div>
-                  <div>
-                    <label className="block mb-1 text-sm font-medium">Gold Purity</label>
-                    <select 
-                      required
-                      value={jewelryForm.goldPurity}
-                      onChange={e => setJewelryForm(f => ({...f, goldPurity: e.target.value}))}
-                      className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-yellow-500 focus:border-transparent"
-                    >
-                      <option>22K</option>
-                      <option>18K</option>
-                      <option>14K</option>
-                    </select>
-                  </div>
-                  <div>
-                    <label className="block mb-1 text-sm font-medium">Ornament Type</label>
-                    <input 
-                      type="text" 
-                      required
-                      value={jewelryForm.ornamentType}
-                      onChange={e => setJewelryForm(f => ({...f, ornamentType: e.target.value}))}
-                      className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-yellow-500 focus:border-transparent"
-                      placeholder="e.g. Necklace, Ring, Bangles"
-                    />
-                  </div>
-                  <div>
-                    <label className="block mb-1 text-sm font-medium">Estimated Value (₹)</label>
-                    <input 
-                      type="number" 
-                      required 
-                      min={1000}
-                      value={jewelryForm.estimatedValue}
-                      onChange={e => setJewelryForm(f => ({...f, estimatedValue: +e.target.value}))}
-                      className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-yellow-500 focus:border-transparent"
-                    />
-                  </div>
-                  <div>
-                    <label className="block mb-1 text-sm font-medium">Loan Amount (₹)</label>
-                    <input 
-                      type="number" 
-                      required 
-                      min={1000} 
-                      max={jewelryForm.estimatedValue * 0.75}
-                      value={jewelryForm.loanAmount}
-                      onChange={e => setJewelryForm(f => ({...f, loanAmount: +e.target.value}))}
-                      className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-yellow-500 focus:border-transparent"
-                    />
-                    <p className="text-xs text-gray-500 mt-1">
-                      Max ₹{Math.floor(jewelryForm.estimatedValue * 0.75).toLocaleString()} (75% of value)
-                    </p>
-                  </div>
-                  <div>
-                    <label className="block mb-1 text-sm font-medium">Tenure (months)</label>
-                    <select 
-                      required
-                      value={jewelryForm.tenure}
-                      onChange={e => setJewelryForm(f => ({...f, tenure: +e.target.value}))}
-                      className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-yellow-500 focus:border-transparent"
-                    >
-                      {[6,12,18,24].map(x=> <option key={x} value={x}>{x} months</option>)}
-                    </select>
-                  </div>
-                  <div className="md:col-span-2 flex gap-3">
-                    <button 
-                      type="submit" 
-                      className="px-6 py-2 bg-yellow-600 text-white rounded-lg hover:bg-yellow-700 font-medium"
-                    >
-                      Submit Application
-                    </button>
-                    <button 
-                      type="button" 
-                      onClick={()=>setIsFormOpen(false)}
-                      className="px-6 py-2 bg-gray-300 text-gray-700 rounded-lg hover:bg-gray-400 font-medium"
-                    >
-                      Cancel
-                    </button>
-                  </div>
-                </form>
-              </div>
-            )}
-
-            {/* Customer Applications List */}
-            {selectedCustomer && loanApplications.filter(app => app.customerId === selectedCustomer).length > 0 && (
-              <div className="bg-white rounded-lg shadow-sm p-6">
-                <h3 className="text-lg font-semibold mb-4">Your Loan Applications</h3>
-                <div className="space-y-4">
-                  {loanApplications
-                    .filter(app => app.customerId === selectedCustomer)
-                    .map(app => (
-                    <div key={app.id} className="bg-gray-50 border rounded-lg p-4">
-                      <div className="flex justify-between items-start flex-wrap gap-4">
-                        <div>
-                          <h4 className="font-semibold capitalize">{app.loanType} Loan</h4>
-                          <p className="text-sm text-gray-600">{app.purpose}</p>
-                        </div>
-                        <div className="text-right">
-                          <p className="text-rose-600 font-bold text-lg">
-                            {formatCurrency(app.amount)}
-                          </p>
-                          <p className="text-sm text-gray-600">{app.tenure} mo @ {app.interestRate}%</p>
-                        </div>
-                        <div className="text-right">
-                          <p className="text-sm text-gray-600">Applied: {new Date(app.applicationDate).toLocaleDateString()}</p>
-                          <div className="flex items-center mt-1 gap-1">
-                            {getStatusIcon(app.status)}
-                            <span className={`px-2 py-1 rounded-full text-xs font-medium ${getStatusColor(app.status)}`}>
-                              {app.status.charAt(0).toUpperCase() + app.status.slice(1).replace('_', ' ')}
-                            </span>
-                          </div>
-                        </div>
+            {/* Officer View */}
+            {activeView === 'officer' && (
+              <div>
+                {/* Stats Cards */}
+                <div className="grid grid-cols-1 md:grid-cols-5 gap-6 mb-8">
+                  <div className="bg-white rounded-lg shadow-sm p-6">
+                    <div className="flex items-center gap-3">
+                      <div className="bg-blue-100 p-3 rounded-lg">
+                        <FileText className="h-6 w-6 text-blue-600" />
                       </div>
-                      {app.remarks && (
-                        <div className="mt-3 p-3 bg-yellow-50 border border-yellow-200 rounded">
-                          <p className="text-sm text-yellow-800">
-                            <strong>Officer Remarks:</strong> {app.remarks}
-                          </p>
-                        </div>
-                      )}
+                      <div>
+                        <h3 className="text-sm font-medium text-gray-600">Total Applications</h3>
+                        <p className="text-2xl font-bold text-gray-900">{stats.total}</p>
+                      </div>
                     </div>
-                  ))}
+                  </div>
+
+                  <div className="bg-white rounded-lg shadow-sm p-6">
+                    <div className="flex items-center gap-3">
+                      <div className="bg-yellow-100 p-3 rounded-lg">
+                        <Clock className="h-6 w-6 text-yellow-600" />
+                      </div>
+                      <div>
+                        <h3 className="text-sm font-medium text-gray-600">Pending</h3>
+                        <p className="text-2xl font-bold text-yellow-600">{stats.pending}</p>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="bg-white rounded-lg shadow-sm p-6">
+                    <div className="flex items-center gap-3">
+                      <div className="bg-orange-100 p-3 rounded-lg">
+                        <AlertTriangle className="h-6 w-6 text-orange-600" />
+                      </div>
+                      <div>
+                        <h3 className="text-sm font-medium text-gray-600">Under Review</h3>
+                        <p className="text-2xl font-bold text-orange-600">{stats.underReview}</p>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="bg-white rounded-lg shadow-sm p-6">
+                    <div className="flex items-center gap-3">
+                      <div className="bg-green-100 p-3 rounded-lg">
+                        <CheckCircle className="h-6 w-6 text-green-600" />
+                      </div>
+                      <div>
+                        <h3 className="text-sm font-medium text-gray-600">Approved</h3>
+                        <p className="text-2xl font-bold text-green-600">{stats.approved}</p>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="bg-white rounded-lg shadow-sm p-6">
+                    <div className="flex items-center gap-3">
+                      <div className="bg-red-100 p-3 rounded-lg">
+                        <XCircle className="h-6 w-6 text-red-600" />
+                      </div>
+                      <div>
+                        <h3 className="text-sm font-medium text-gray-600">Rejected</h3>
+                        <p className="text-2xl font-bold text-red-600">{stats.rejected}</p>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Filters and Search */}
+                <div className="bg-white rounded-lg shadow-sm p-6 mb-6">
+                  <div className="flex flex-col sm:flex-row gap-4">
+                    <div className="flex-1">
+                      <div className="relative">
+                        <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 h-5 w-5 text-gray-400" />
+                        <input
+                          type="text"
+                          placeholder="Search by customer name, email, or loan type..."
+                          value={searchTerm}
+                          onChange={(e) => setSearchTerm(e.target.value)}
+                          className="w-full pl-10 pr-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                        />
+                      </div>
+                    </div>
+                    
+                    <div className="flex items-center gap-2">
+                      <Filter className="h-5 w-5 text-gray-400" />
+                      <select
+                        value={filterStatus}
+                        onChange={(e) => setFilterStatus(e.target.value)}
+                        className="px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                      >
+                        <option value="all">All Status</option>
+                        <option value="pending">Pending</option>
+                        <option value="under_review">Under Review</option>
+                        <option value="approved">Approved</option>
+                        <option value="rejected">Rejected</option>
+                        <option value="disbursed">Disbursed</option>
+                      </select>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Applications List */}
+                <div className="bg-white rounded-lg shadow-sm">
+                  <div className="px-6 py-4 border-b border-gray-200">
+                    <h2 className="text-lg font-semibold text-gray-900">Loan Applications</h2>
+                  </div>
+
+                  {filteredApplications.length === 0 ? (
+                    <div className="p-8 text-center">
+                      <Users className="h-12 w-12 text-gray-400 mx-auto mb-4" />
+                      <h3 className="text-lg font-medium text-gray-900 mb-2">No Applications Found</h3>
+                      <p className="text-gray-600">
+                        {loanApplications.length === 0 
+                          ? "No loan applications have been submitted yet." 
+                          : "No applications match your current filters."}
+                      </p>
+                    </div>
+                  ) : (
+                    <div className="overflow-x-auto">
+                      <table className="w-full">
+                        <thead className="bg-gray-50">
+                          <tr>
+                            <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                              Customer
+                            </th>
+                            <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                              Loan Details
+                            </th>
+                            <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                              Applied Date
+                            </th>
+                            <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                              Status
+                            </th>
+                            <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                              Actions
+                            </th>
+                          </tr>
+                        </thead>
+                        <tbody className="bg-white divide-y divide-gray-200">
+                          {filteredApplications.map((application) => (
+                            <tr key={application.id} className="hover:bg-gray-50">
+                              <td className="px-6 py-4">
+                                <div>
+                                  <div className="text-sm font-medium text-gray-900">{application.customerName}</div>
+                                  <div className="text-sm text-gray-500">{application.customerEmail}</div>
+                                </div>
+                              </td>
+                              <td className="px-6 py-4">
+                                <div>
+                                  <div className="text-sm font-medium text-gray-900">{application.loanProductName}</div>
+                                  <div className="text-sm text-gray-500">
+                                    {formatCurrency(application.requestedAmount)} • {application.tenure} months
+                                  </div>
+                                </div>
+                              </td>
+                              <td className="px-6 py-4 text-sm text-gray-500">
+                                {new Date(application.appliedDate).toLocaleDateString()}
+                              </td>
+                              <td className="px-6 py-4">
+                                <span className={`inline-flex items-center gap-1 px-2 py-1 rounded-full text-sm font-medium capitalize ${getStatusColor(application.status)}`}>
+                                  {getStatusIcon(application.status)}
+                                  {application.status.replace('_', ' ')}
+                                </span>
+                              </td>
+                              <td className="px-6 py-4">
+                                <div className="flex items-center gap-2">
+                                  <button
+                                    onClick={() => setSelectedApplication(application)}
+                                    className="text-blue-600 hover:text-blue-800 transition-colors duration-200"
+                                    title="View Details"
+                                  >
+                                    <Eye className="h-4 w-4" />
+                                  </button>
+                                  {application.status === 'pending' && (
+                                    <>
+                                      <button
+                                        onClick={() => handleAction(application, 'approve')}
+                                        className="text-green-600 hover:text-green-800 transition-colors duration-200"
+                                        title="Approve"
+                                      >
+                                        <CheckCircle className="h-4 w-4" />
+                                      </button>
+                                      <button
+                                        onClick={() => handleAction(application, 'reject')}
+                                        className="text-red-600 hover:text-red-800 transition-colors duration-200"
+                                        title="Reject"
+                                      >
+                                        <XCircle className="h-4 w-4" />
+                                      </button>
+                                    </>
+                                  )}
+                                </div>
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
                 </div>
               </div>
             )}
-
-            {/* No customer selected */}
-            {!selectedCustomer && (
-              <div className="text-center py-12 text-gray-500 bg-white rounded-lg shadow-sm">
-                <User className="h-12 w-12 mx-auto mb-4" />
-                <h3 className="text-lg font-medium text-gray-900 mb-2">Select a Customer</h3>
-                <p>Choose a customer to check loan eligibility and apply for loans.</p>
-              </div>
-            )}
-          </div>
-        )}
-
-        {/* Officer View */}
-        {activeView === 'officer' && (
-          <div>
-            {/* Stats Cards */}
-            <div className="grid grid-cols-1 md:grid-cols-5 gap-6 mb-8">
-              <div className="bg-white rounded-lg shadow-sm p-6">
-                <div className="flex items-center gap-3">
-                  <div className="bg-blue-100 p-3 rounded-lg">
-                    <FileText className="h-6 w-6 text-blue-600" />
-                  </div>
-                  <div>
-                    <h3 className="text-sm font-medium text-gray-600">Total Applications</h3>
-                    <p className="text-2xl font-bold text-gray-900">{stats.total}</p>
-                  </div>
-                </div>
-              </div>
-
-              <div className="bg-white rounded-lg shadow-sm p-6">
-                <div className="flex items-center gap-3">
-                  <div className="bg-yellow-100 p-3 rounded-lg">
-                    <Clock className="h-6 w-6 text-yellow-600" />
-                  </div>
-                  <div>
-                    <h3 className="text-sm font-medium text-gray-600">Pending</h3>
-                    <p className="text-2xl font-bold text-yellow-600">{stats.pending}</p>
-                  </div>
-                </div>
-              </div>
-
-              <div className="bg-white rounded-lg shadow-sm p-6">
-                <div className="flex items-center gap-3">
-                  <div className="bg-orange-100 p-3 rounded-lg">
-                    <AlertTriangle className="h-6 w-6 text-orange-600" />
-                  </div>
-                  <div>
-                    <h3 className="text-sm font-medium text-gray-600">Under Review</h3>
-                    <p className="text-2xl font-bold text-orange-600">{stats.underReview}</p>
-                  </div>
-                </div>
-              </div>
-
-              <div className="bg-white rounded-lg shadow-sm p-6">
-                <div className="flex items-center gap-3">
-                  <div className="bg-green-100 p-3 rounded-lg">
-                    <CheckCircle className="h-6 w-6 text-green-600" />
-                  </div>
-                  <div>
-                    <h3 className="text-sm font-medium text-gray-600">Approved</h3>
-                    <p className="text-2xl font-bold text-green-600">{stats.approved}</p>
-                  </div>
-                </div>
-              </div>
-
-              <div className="bg-white rounded-lg shadow-sm p-6">
-                <div className="flex items-center gap-3">
-                  <div className="bg-red-100 p-3 rounded-lg">
-                    <XCircle className="h-6 w-6 text-red-600" />
-                  </div>
-                  <div>
-                    <h3 className="text-sm font-medium text-gray-600">Rejected</h3>
-                    <p className="text-2xl font-bold text-red-600">{stats.rejected}</p>
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            {/* Filters and Search */}
-            <div className="bg-white rounded-lg shadow-sm p-6 mb-6">
-              <div className="flex flex-col sm:flex-row gap-4">
-                <div className="flex-1">
-                  <div className="relative">
-                    <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 h-5 w-5 text-gray-400" />
-                    <input
-                      type="text"
-                      placeholder="Search by customer name, email, or loan type..."
-                      value={searchTerm}
-                      onChange={(e) => setSearchTerm(e.target.value)}
-                      className="w-full pl-10 pr-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-                    />
-                  </div>
-                </div>
-                
-                <div className="flex items-center gap-2">
-                  <Filter className="h-5 w-5 text-gray-400" />
-                  <select
-                    value={filterStatus}
-                    onChange={(e) => setFilterStatus(e.target.value)}
-                    className="px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-                  >
-                    <option value="all">All Status</option>
-                    <option value="pending">Pending</option>
-                    <option value="under_review">Under Review</option>
-                    <option value="approved">Approved</option>
-                    <option value="rejected">Rejected</option>
-                    <option value="disbursed">Disbursed</option>
-                  </select>
-                </div>
-              </div>
-            </div>
-
-            {/* Applications List */}
-            <div className="bg-white rounded-lg shadow-sm">
-              <div className="px-6 py-4 border-b border-gray-200">
-                <h2 className="text-lg font-semibold text-gray-900">Loan Applications</h2>
-              </div>
-
-              {filteredApplications.length === 0 ? (
-                <div className="p-8 text-center">
-                  <Users className="h-12 w-12 text-gray-400 mx-auto mb-4" />
-                  <h3 className="text-lg font-medium text-gray-900 mb-2">No Applications Found</h3>
-                  <p className="text-gray-600">
-                    {loanApplications.length === 0 
-                      ? "No loan applications have been submitted yet." 
-                      : "No applications match your current filters."}
-                  </p>
-                </div>
-              ) : (
-                <div className="overflow-x-auto">
-                  <table className="w-full">
-                    <thead className="bg-gray-50">
-                      <tr>
-                        <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                          Customer
-                        </th>
-                        <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                          Loan Details
-                        </th>
-                        <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                          Applied Date
-                        </th>
-                        <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                          Status
-                        </th>
-                        <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                          Actions
-                        </th>
-                      </tr>
-                    </thead>
-                    <tbody className="bg-white divide-y divide-gray-200">
-                      {filteredApplications.map((application) => (
-                        <tr key={application.id} className="hover:bg-gray-50">
-                          <td className="px-6 py-4">
-                            <div>
-                              <div className="text-sm font-medium text-gray-900">{application.customerName}</div>
-                              <div className="text-sm text-gray-500">{application.customerEmail}</div>
-                            </div>
-                          </td>
-                          <td className="px-6 py-4">
-                            <div>
-                              <div className="text-sm font-medium text-gray-900">{application.loanProductName}</div>
-                              <div className="text-sm text-gray-500">
-                                {formatCurrency(application.requestedAmount)} • {application.tenure} months
-                              </div>
-                            </div>
-                          </td>
-                          <td className="px-6 py-4 text-sm text-gray-500">
-                            {new Date(application.appliedDate).toLocaleDateString()}
-                          </td>
-                          <td className="px-6 py-4">
-                            <span className={`inline-flex items-center gap-1 px-2 py-1 rounded-full text-sm font-medium capitalize ${getStatusColor(application.status)}`}>
-                              {getStatusIcon(application.status)}
-                              {application.status.replace('_', ' ')}
-                            </span>
-                          </td>
-                          <td className="px-6 py-4">
-                            <div className="flex items-center gap-2">
-                              <button
-                                onClick={() => setSelectedApplication(application)}
-                                className="text-blue-600 hover:text-blue-800 transition-colors duration-200"
-                                title="View Details"
-                              >
-                                <Eye className="h-4 w-4" />
-                              </button>
-                              {application.status === 'pending' && (
-                                <>
-                                  <button
-                                    onClick={() => handleAction(application, 'approve')}
-                                    className="text-green-600 hover:text-green-800 transition-colors duration-200"
-                                    title="Approve"
-                                  >
-                                    <CheckCircle className="h-4 w-4" />
-                                  </button>
-                                  <button
-                                    onClick={() => handleAction(application, 'reject')}
-                                    className="text-red-600 hover:text-red-800 transition-colors duration-200"
-                                    title="Reject"
-                                  >
-                                    <XCircle className="h-4 w-4" />
-                                  </button>
-                                </>
-                              )}
-                            </div>
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              )}
-            </div>
-          </div>
+          </>
         )}
 
         {/* Application Details Modal */}
@@ -991,6 +1411,74 @@ export default function ComprehensiveLoanManagement() {
                         <div>
                           <span className="text-gray-600">Estimated Value:</span>
                           <span className="font-medium ml-2">{formatCurrency(selectedApplication.details.estimatedValue)}</span>
+                        </div>
+                      </div>
+                    )}
+                    {selectedApplication.loanType === 'vehicle' && (
+                      <div className="grid grid-cols-2 gap-4 text-sm">
+                        <div>
+                          <span className="text-gray-600">Vehicle Type:</span>
+                          <span className="font-medium ml-2 capitalize">{selectedApplication.details.vehicleType}</span>
+                        </div>
+                        <div>
+                          <span className="text-gray-600">Make & Model:</span>
+                          <span className="font-medium ml-2">{selectedApplication.details.make} {selectedApplication.details.model}</span>
+                        </div>
+                        <div>
+                          <span className="text-gray-600">Year:</span>
+                          <span className="font-medium ml-2">{selectedApplication.details.year}</span>
+                        </div>
+                        <div>
+                          <span className="text-gray-600">Vehicle Value:</span>
+                          <span className="font-medium ml-2">{formatCurrency(selectedApplication.details.vehicleValue)}</span>
+                        </div>
+                        <div>
+                          <span className="text-gray-600">Down Payment:</span>
+                          <span className="font-medium ml-2">{formatCurrency(selectedApplication.details.downPayment)}</span>
+                        </div>
+                      </div>
+                    )}
+                    {selectedApplication.loanType === 'home' && (
+                      <div className="grid grid-cols-2 gap-4 text-sm">
+                        <div>
+                          <span className="text-gray-600">Property Type:</span>
+                          <span className="font-medium ml-2 capitalize">{selectedApplication.details.propertyType}</span>
+                        </div>
+                        <div>
+                          <span className="text-gray-600">Construction Status:</span>
+                          <span className="font-medium ml-2 capitalize">{selectedApplication.details.constructionStatus.replace('_', ' ')}</span>
+                        </div>
+                        <div>
+                          <span className="text-gray-600">Property Value:</span>
+                          <span className="font-medium ml-2">{formatCurrency(selectedApplication.details.propertyValue)}</span>
+                        </div>
+                        <div>
+                          <span className="text-gray-600">Down Payment:</span>
+                          <span className="font-medium ml-2">{formatCurrency(selectedApplication.details.downPayment)}</span>
+                        </div>
+                        <div className="col-span-2">
+                          <span className="text-gray-600">Property Address:</span>
+                          <span className="font-medium ml-2">{selectedApplication.details.propertyAddress}</span>
+                        </div>
+                      </div>
+                    )}
+                    {selectedApplication.loanType === 'business' && (
+                      <div className="grid grid-cols-2 gap-4 text-sm">
+                        <div>
+                          <span className="text-gray-600">Business Type:</span>
+                          <span className="font-medium ml-2">{selectedApplication.details.businessType}</span>
+                        </div>
+                        <div>
+                          <span className="text-gray-600">Business Age:</span>
+                          <span className="font-medium ml-2">{selectedApplication.details.businessAge} years</span>
+                        </div>
+                        <div>
+                          <span className="text-gray-600">Annual Turnover:</span>
+                          <span className="font-medium ml-2">{formatCurrency(selectedApplication.details.annualTurnover)}</span>
+                        </div>
+                        <div>
+                          <span className="text-gray-600">Collateral:</span>
+                          <span className="font-medium ml-2">{selectedApplication.details.collateral}</span>
                         </div>
                       </div>
                     )}

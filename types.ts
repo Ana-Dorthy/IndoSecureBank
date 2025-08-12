@@ -57,6 +57,12 @@ export interface Transaction {
 }
 
 export interface KYC {
+  panNumber: string;
+  linkedBanks: string[];
+  documentProof: string;
+  issuedDate: string;
+  expiryDate: string;
+  placeOfIssue: string;
   id: string;
   customerId: string;
   documentType: string;

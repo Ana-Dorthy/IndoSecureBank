@@ -1,6 +1,5 @@
-//modified by prasanna-11/07/25
 import React, { useState } from 'react';
-import { Bank, Customer, KYC } from '../types';
+import { Bank, Customer, KYC } from '../../types';
 
 interface ManageKYCProps {
   banks: Bank[];

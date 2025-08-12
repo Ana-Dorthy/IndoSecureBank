@@ -5,9 +5,10 @@ import { CheckCircle, XCircle, Calculator, TrendingUp } from 'lucide-react';
 import { Customer } from '../types/index';
 interface LoanEligibilityProps {
   customer?: Customer;
+  cibilScore?: number;
 }
 
-const LoanEligibility: React.FC<LoanEligibilityProps> = ({ customer }) => {
+const LoanEligibility: React.FC<LoanEligibilityProps> = ({ customer, cibilScore }) => {
   const [selectedLoan, setSelectedLoan] = useState<string>('');
 
   if (!customer) {
@@ -27,14 +28,21 @@ const LoanEligibility: React.FC<LoanEligibilityProps> = ({ customer }) => {
   // Transform customer data for calculateEligibility function
   const customerForEligibility = {
     ...customer,
+    cibilScore: cibilScore || 0,
     monthlyIncome: customer.annualIncome ? parseInt(customer.annualIncome) / 12 : 0,
     employmentType: customer.occupation
   };
+console.log('Customer Data Used For Eligibility:', customerForEligibility);
 
-  const eligibilityResults = loanProducts.map(product => ({
+ const eligibilityResults = loanProducts.map(product => {
+  const eligibility = calculateEligibility(customerForEligibility, product);
+  console.log(`Eligibility for ${product.name}:`, eligibility);
+  return {
     product,
-    eligibility: calculateEligibility(customerForEligibility, product)
-  }));
+    eligibility
+  };
+});
+
 
   const selectedProduct = loanProducts.find(p => p.id === selectedLoan);
   const selectedEligibility = selectedProduct ? calculateEligibility(customerForEligibility, selectedProduct) : null;

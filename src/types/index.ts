@@ -33,6 +33,8 @@ export interface Branch {
 }
 
 export interface Customer {
+  accountType: ReactNode;
+  accountNumber: any;
   aadharNumber: string;
   gender: string;
   maritalStatus: string;

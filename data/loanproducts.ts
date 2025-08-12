@@ -12,7 +12,7 @@ export const loanProducts: LoanProduct[] = [
     processingFee: 2.5,
     eligibilityCriteria: {
       minIncome: 30000,
-      minCreditScore: 650,
+      minCreditScore: 500,
       maxAge: 65,
       minAge: 21,
       employmentTypes: ['salaried', 'self_employed']
@@ -41,7 +41,7 @@ export const loanProducts: LoanProduct[] = [
     processingFee: 0.5,
     eligibilityCriteria: {
       minIncome: 50000,
-      minCreditScore: 700,
+      minCreditScore: 400,
       maxAge: 65,
       minAge: 23,
       employmentTypes: ['salaried', 'self_employed', 'business']
@@ -70,7 +70,7 @@ export const loanProducts: LoanProduct[] = [
     processingFee: 1.0,
     eligibilityCriteria: {
       minIncome: 25000,
-      minCreditScore: 650,
+      minCreditScore: 450,
       maxAge: 65,
       minAge: 21,
       employmentTypes: ['salaried', 'self_employed']
@@ -99,7 +99,7 @@ export const loanProducts: LoanProduct[] = [
     processingFee: 2.0,
     eligibilityCriteria: {
       minIncome: 100000,
-      minCreditScore: 700,
+      minCreditScore: 300,
       maxAge: 65,
       minAge: 25,
       employmentTypes: ['business', 'self_employed']

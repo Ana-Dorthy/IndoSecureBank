@@ -1,7 +1,7 @@
 //modified-13/7/25
 import React, { useState } from 'react';
 import { CreditCard, Plus, ArrowUpDown, Receipt, Search, DollarSign, TrendingUp, TrendingDown } from 'lucide-react';
-import { Bank, Branch, Customer, Account, Transaction } from '../types';
+import { Bank, Branch, Customer, Account, Transaction, LoanApplication } from '../types';
 
 interface OperationsProps {
   banks: Bank[];
@@ -9,6 +9,7 @@ interface OperationsProps {
   customers: Customer[];
   accounts: Account[];
   transactions: Transaction[];
+  loans: LoanApplication[];
   onAddAccount: (account: Omit<Account, 'id' | 'createdAt'>) => void;
   onDeposit: (accountId: string, amount: number, description: string) => void;
   onWithdraw: (accountId: string, amount: number, description: string) => void;
